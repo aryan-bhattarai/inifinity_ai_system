@@ -3,7 +3,9 @@ langchain-core
 langchain-groq
 langgraph
 langgraph-checkpoint-sqlite
+psutil
 pydantic
 pydantic-settings
 sqlalchemy
 sqlparse
+tiktoken
