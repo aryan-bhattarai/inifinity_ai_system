@@ -2,5 +2,8 @@ langchain
 langchain-core
 langchain-groq
 langgraph
+langgraph-checkpoint-sqlite
+pydantic
+pydantic-settings
 sqlalchemy
 sqlparse
