@@ -1,0 +1,93 @@
+# Enterprise SQL Intelligence Platform
+
+## Overview
+
+The Enterprise SQL Intelligence Platform is a production-grade AI middleware designed to provide secure, natural-language access to enterprise financial data.
+
+The platform integrates with an existing FinTech application and acts as an intelligent intermediary between end users and enterprise databases. Instead of allowing users to write SQL directly, the system interprets natural language requests, generates validated SQL queries, executes them against authorized database instances, and returns accurate, explainable responses.
+
+The system is designed with enterprise software engineering principles, prioritizing security, modularity, maintainability, scalability, and observability.
+
+---
+
+## Problem Statement
+
+Enterprise users often need business insights from operational databases but lack SQL expertise.
+
+Traditional BI dashboards answer predefined questions but cannot handle arbitrary analytical requests.
+
+Direct database access introduces significant security and governance risks.
+
+This platform enables users to ask questions in natural language while ensuring that every generated query is validated, authorized, observable, and safe before execution.
+
+---
+
+## Goals
+
+- Convert natural language into executable SQL.
+- Prevent malicious or unsafe database operations.
+- Validate every generated SQL statement before execution.
+- Execute queries using least-privilege database accounts.
+- Return structured, explainable responses.
+- Support conversational interactions through memory.
+- Maintain modularity to support different databases, LLM providers, schemas, and deployment environments.
+- Enable enterprise-scale deployment with monitoring, logging, caching, and auditing.
+
+---
+
+## Core Architecture
+
+The platform consists of multiple independent modules including:
+
+- Request Processing
+- Prompt Management
+- LLM Gateway
+- SQL Generator
+- SQL Validator
+- SQL Executor
+- Memory Management
+- Semantic Cache
+- Logging
+- Audit Trail
+- Error Handling
+- Configuration
+- Database Abstraction Layer
+- Response Formatter
+
+Each component follows clear interfaces and dependency inversion to ensure future extensibility.
+
+---
+
+## Key Architectural Principles
+
+- Modular architecture
+- Dependency Injection
+- Separation of Concerns
+- Database independence
+- LLM independence
+- Prompt abstraction
+- Security by default
+- Enterprise observability
+- Testability
+- Extensibility
+- Production-first engineering
+
+---
+
+## Current Technologies
+
+- Python
+- Langgraph
+- Langchain
+- Langsmith
+- FastAPI
+- SQL Server
+- SQLGlot
+- Redis
+- LLM APIs
+- Short-term Memory
+- Long-term Memory
+- Semantic Caching
+- Structured Logging
+
+The system is designed so that individual technologies can be replaced without affecting the overall architecture.
