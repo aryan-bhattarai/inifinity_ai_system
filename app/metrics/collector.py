@@ -1,7 +1,8 @@
 from contextlib import contextmanager
 import time
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List
 import psutil
+from app.metrics.models import TelemetrySummary, TimingStats
 
 
 class MetricsCollector:
@@ -36,12 +37,31 @@ class MetricsCollector:
             elapsed_ms = (time.perf_counter() - start_time) * 1000.0
             self.timing(name, elapsed_ms)
 
-    def getSummary(self) -> Dict[str, Any]:
-        """Generate comprehensive telemetry summary dict matching UML specification."""
+    def getSummary(self) -> TelemetrySummary:
+        """Generate comprehensive telemetry summary DTO matching UML specification."""
+        return TelemetrySummary(
+            counters=dict(self._counters),
+            gauges=self._compute_system_gauges(),
+            rates=self._compute_rates(),
+            timings=self._compute_timing_stats(),
+        )
+
+    # Private Helper Methods
+    def _compute_system_gauges(self) -> Dict[str, float]:
+        """Fetch system CPU and RAM metrics via psutil combined with recorded gauges."""
         cpu_percent = psutil.cpu_percent(interval=None)
         mem_info = psutil.virtual_memory()
 
-        # Compute cache hit rate & error rate
+        system_gauges = {
+            **self._gauges,
+            "cpu_usage_percent": float(cpu_percent),
+            "memory_usage_mb": round(mem_info.used / (1024 * 1024), 2),
+            "memory_usage_percent": float(mem_info.percent),
+        }
+        return system_gauges
+
+    def _compute_rates(self) -> Dict[str, float]:
+        """Calculate cache hit rates and request error rates."""
         hits = self._counters.get("cache_hit", 0)
         misses = self._counters.get("cache_miss", 0)
         total_cache_reqs = hits + misses
@@ -51,31 +71,33 @@ class MetricsCollector:
         errors = self._counters.get("error_count", 0)
         error_rate = (errors / total_reqs) if total_reqs > 0 else 0.0
 
-        # Summarize timings (min, max, avg, P95)
-        timing_stats = {}
-        for name, durations in self._timings.items():
-            if durations:
-                sorted_d = sorted(durations)
-                p95_idx = int(len(sorted_d) * 0.95)
-                timing_stats[name] = {
-                    "count": len(durations),
-                    "min_ms": round(sorted_d[0], 2),
-                    "max_ms": round(sorted_d[-1], 2),
-                    "avg_ms": round(sum(durations) / len(durations), 2),
-                    "p95_ms": round(sorted_d[min(p95_idx, len(sorted_d) - 1)], 2),
-                }
-
         return {
-            "counters": dict(self._counters),
-            "gauges": {
-                **self._gauges,
-                "cpu_usage_percent": cpu_percent,
-                "memory_usage_mb": round(mem_info.used / (1024 * 1024), 2),
-                "memory_usage_percent": mem_info.percent,
-            },
-            "rates": {
-                "cache_hit_rate": round(cache_hit_rate, 4),
-                "error_rate": round(error_rate, 4),
-            },
-            "timings": timing_stats,
+            "cache_hit_rate": round(cache_hit_rate, 4),
+            "error_rate": round(error_rate, 4),
         }
+
+    def _compute_timing_stats(self) -> Dict[str, Dict[str, Any]]:
+        """Calculate statistical distributions (min, max, avg, P95) for timing metrics."""
+        timing_stats: Dict[str, Dict[str, Any]] = {}
+        for name, durations in self._timings.items():
+            if not durations:
+                continue
+            sorted_d = sorted(durations)
+            p95_idx = int(len(sorted_d) * 0.95)
+            p95_val = sorted_d[min(p95_idx, len(sorted_d) - 1)]
+
+            stats = TimingStats(
+                count=len(durations),
+                min_ms=round(sorted_d[0], 2),
+                max_ms=round(sorted_d[-1], 2),
+                avg_ms=round(sum(durations) / len(durations), 2),
+                p95_ms=round(p95_val, 2),
+            )
+            timing_stats[name] = {
+                "count": stats.count,
+                "min_ms": stats.min_ms,
+                "max_ms": stats.max_ms,
+                "avg_ms": stats.avg_ms,
+                "p95_ms": stats.p95_ms,
+            }
+        return timing_stats

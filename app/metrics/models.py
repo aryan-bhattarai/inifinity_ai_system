@@ -1,8 +1,19 @@
 from dataclasses import dataclass, field
-from typing import Any, Dict
+from typing import Any, Dict, Optional
 
 
-@dataclass
+@dataclass(frozen=True)
+class TimingStats:
+    """Statistical summary for a recorded timing metric."""
+
+    count: int
+    min_ms: float
+    max_ms: float
+    avg_ms: float
+    p95_ms: float
+
+
+@dataclass(frozen=True)
 class TokenUsageRecord:
     """Represents a record of token usage for an LLM call."""
 
@@ -14,9 +25,28 @@ class TokenUsageRecord:
 
 @dataclass
 class TelemetrySummary:
-    """Represents an aggregated snapshot of performance metrics."""
+    """Strongly-typed snapshot of performance telemetry and system metrics."""
 
     counters: Dict[str, int] = field(default_factory=dict)
     gauges: Dict[str, float] = field(default_factory=dict)
     rates: Dict[str, float] = field(default_factory=dict)
     timings: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+
+    def __getitem__(self, key: str) -> Any:
+        """Enables dictionary-like subscripting for backward compatibility (e.g. summary['counters'])."""
+        if hasattr(self, key):
+            return getattr(self, key)
+        raise KeyError(f"Invalid key '{key}' for TelemetrySummary")
+
+    def __contains__(self, key: str) -> bool:
+        """Enables 'key in summary' checks."""
+        return hasattr(self, key)
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Convert TelemetrySummary object to a standard Python dictionary."""
+        return {
+            "counters": self.counters,
+            "gauges": self.gauges,
+            "rates": self.rates,
+            "timings": self.timings,
+        }
