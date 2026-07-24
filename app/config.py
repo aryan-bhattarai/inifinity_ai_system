@@ -11,19 +11,17 @@ class Settings(BaseSettings):
     )
 
     # Primary LLM configuration
-    PRIMARY_LLM_PROVIDER: str = "groq"
-    PRIMARY_LLM_MODEL: str = "llama-3.3-70b-versatile"
+    PRIMARY_LLM_PROVIDER: str = ""
+    PRIMARY_LLM_MODEL: str = ""
     PRIMARY_LLM_API_KEY: str = ""
+    PRIMARY_LLM_ENDPOINT: Optional[str] = None
 
     # Secondary LLM configuration
     SECONDARY_LLM_PROVIDER: str = "gemini"
-    SECONDARY_LLM_MODEL: str = "gemini-2.5-flash"
+    SECONDARY_LLM_MODEL: str = "gemini-1.5-pro"
     SECONDARY_LLM_API_KEY: str = ""
+    SECONDARY_LLM_ENDPOINT: Optional[str] = None
 
-    # Self-hosted LLM server configuration
-    SELF_HOSTED_LLM_URL: Optional[str] = "http://localhost:8000/v1"
-    SELF_HOSTED_LLM_MODEL: Optional[str] = ""
-    SELF_HOSTED_LLM_API_KEY: Optional[str] = ""
 
     # Telemetry and observability configuration
     LANGCHAIN_TRACING_V2: bool = False

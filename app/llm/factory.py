@@ -24,7 +24,7 @@ class LLMFactory:
         if provider_clean == "groq":
             return GroqLLMClient(
                 api_key=api_key,
-                model_name=model_name or "llama-3.3-70b-versatile",
+                model_name=model_name,
                 endpoint=endpoint,
                 timeout_seconds=timeout_seconds,
             )
@@ -32,7 +32,7 @@ class LLMFactory:
         if provider_clean == "gemini":
             return GeminiLLMClient(
                 api_key=api_key,
-                model_name=model_name or "gemini-2.5-flash",
+                model_name=model_name,
                 endpoint=endpoint,
                 timeout_seconds=timeout_seconds,
             )
@@ -40,7 +40,7 @@ class LLMFactory:
         if provider_clean == "openai":
             return OpenAILLMClient(
                 api_key=api_key,
-                model_name=model_name or "gpt-4o-mini",
+                model_name=model_name,
                 endpoint=endpoint,
                 timeout_seconds=timeout_seconds,
             )
@@ -48,7 +48,7 @@ class LLMFactory:
         if provider_clean in ("self_hosted", "self-hosted", "local", "vllm", "ollama"):
             return SelfHostedLLMClient(
                 api_key=api_key,
-                model_name=model_name or "self-hosted-model",
+                model_name=model_name,
                 endpoint=endpoint,
                 timeout_seconds=timeout_seconds,
             )

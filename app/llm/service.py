@@ -26,9 +26,7 @@ class LLMService:
                 provider=self.settings.PRIMARY_LLM_PROVIDER,
                 model_name=self.settings.PRIMARY_LLM_MODEL,
                 api_key=self.settings.PRIMARY_LLM_API_KEY,
-                endpoint=self.settings.SELF_HOSTED_LLM_URL
-                if self.settings.PRIMARY_LLM_PROVIDER.lower() in ("self_hosted", "self-hosted", "local")
-                else None,
+                endpoint=self.settings.PRIMARY_LLM_ENDPOINT,
             )
 
         # Use injected secondary client or create via factory from settings
@@ -40,9 +38,7 @@ class LLMService:
                     provider=self.settings.SECONDARY_LLM_PROVIDER,
                     model_name=self.settings.SECONDARY_LLM_MODEL,
                     api_key=self.settings.SECONDARY_LLM_API_KEY,
-                    endpoint=self.settings.SELF_HOSTED_LLM_URL
-                    if self.settings.SECONDARY_LLM_PROVIDER.lower() in ("self_hosted", "self-hosted", "local")
-                    else None,
+                    endpoint=self.settings.SECONDARY_LLM_ENDPOINT,
                 )
             except Exception:
                 self.secondary_client = None
