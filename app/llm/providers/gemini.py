@@ -17,7 +17,7 @@ class GeminiLLMClient(LLMClient):
     def __init__(
         self,
         api_key: str = "",
-        model_name: str = "gemini-2.5-flash",
+        model_name: str = "gemini-1.5-flash",
         endpoint: Optional[str] = None,
         timeout_seconds: int = 60,
     ) -> None:
