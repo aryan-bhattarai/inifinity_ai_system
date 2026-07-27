@@ -1,59 +1,62 @@
 from typing import Optional
-from app.llm.base import LLMClient
-from app.llm.models import LLMServiceException
-from app.llm.providers.gemini import GeminiLLMClient
-from app.llm.providers.groq import GroqLLMClient
-from app.llm.providers.openai import OpenAILLMClient
-from app.llm.providers.self_hosted import SelfHostedLLMClient
-
+from langchain_core.language_models.chat_models import BaseChatModel
 
 class LLMFactory:
-    """Factory for creating LLMClient provider instances based on provider configuration."""
+    """Factory for creating native LangChain BaseChatModel instances."""
 
     @staticmethod
     def create_client(
         provider: str,
         model_name: str,
-        api_key: str = "",
+        api_key: str,
         endpoint: Optional[str] = None,
-        timeout_seconds: int = 60,
-    ) -> LLMClient:
-        """Create and return an LLMClient instance for the specified provider."""
-        provider_clean = (provider or "").strip().lower()
+        temperature: float = 0.0,
+    ) -> BaseChatModel:
+        provider = provider.lower()
 
-        if provider_clean == "groq":
-            return GroqLLMClient(
+        if provider == "groq":
+            from langchain_groq import ChatGroq
+            return ChatGroq(
                 api_key=api_key,
                 model_name=model_name,
-                endpoint=endpoint,
-                timeout_seconds=timeout_seconds,
+                temperature=temperature,
             )
 
-        if provider_clean == "gemini":
-            return GeminiLLMClient(
+        elif provider == "openai":
+            from langchain_openai import ChatOpenAI
+            return ChatOpenAI(
                 api_key=api_key,
-                model_name=model_name,
-                endpoint=endpoint,
-                timeout_seconds=timeout_seconds,
+                model=model_name,
+                temperature=temperature,
+                base_url=endpoint,
             )
 
-        if provider_clean == "openai":
-            return OpenAILLMClient(
+        elif provider == "gemini":
+            from langchain_google_genai import ChatGoogleGenerativeAI
+            return ChatGoogleGenerativeAI(
                 api_key=api_key,
-                model_name=model_name,
-                endpoint=endpoint,
-                timeout_seconds=timeout_seconds,
+                model=model_name,
+                temperature=temperature,
             )
 
-        if provider_clean in ("self_hosted", "self-hosted", "local", "vllm", "ollama"):
-            return SelfHostedLLMClient(
-                api_key=api_key,
-                model_name=model_name,
-                endpoint=endpoint,
-                timeout_seconds=timeout_seconds,
+        elif provider == "self_hosted":
+            from langchain_openai import ChatOpenAI
+            # For self-hosted API (vLLM, LocalAI, etc) use ChatOpenAI as a generic wrapper
+            # ensure endpoint is provided for self_hosted
+            if not endpoint:
+                endpoint = "http://localhost:8000/v1"
+            
+            # OpenAI client requires base_url to point to the base path, not the /chat/completions suffix
+            clean_endpoint = endpoint.rstrip("/")
+            if clean_endpoint.endswith("/chat/completions"):
+                clean_endpoint = clean_endpoint[:-17] # remove /chat/completions
+                
+            return ChatOpenAI(
+                api_key=api_key or "sk-dummy",
+                model=model_name,
+                temperature=temperature,
+                base_url=clean_endpoint,
             )
 
-        raise LLMServiceException(
-            f"Unsupported or unknown LLM provider: '{provider}'. "
-            "Supported providers: 'groq', 'gemini', 'openai', 'self_hosted'."
-        )
+        else:
+            raise ValueError(f"Unsupported LLM provider: {provider}")

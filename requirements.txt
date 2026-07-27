@@ -1,6 +1,8 @@
 langchain
 langchain-core
 langchain-groq
+langchain-openai
+langchain-google-genai
 langgraph
 langgraph-checkpoint-sqlite
 psutil
