@@ -1,7 +1,8 @@
-from app.validator.models import QueryResult
 from app.validator.output import OutputValidator
+from app.validator.schema import SchemaValidator, SchemaValidationException
 
 __all__ = [
-    "QueryResult",
     "OutputValidator",
+    "SchemaValidator",
+    "SchemaValidationException",
 ]

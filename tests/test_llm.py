@@ -84,7 +84,7 @@ class TestLLMFactory(unittest.TestCase):
         self.assertEqual(client.PROVIDER_NAME, "groq")
 
     def test_create_gemini_client(self) -> None:
-        client = LLMFactory.create_client(provider="gemini", model_name="gemini-2.5-flash", api_key="test_key")
+        client = LLMFactory.create_client(provider="gemini", model_name="gemini-1.5-flash", api_key="test_key")
         self.assertIsInstance(client, GeminiLLMClient)
         self.assertEqual(client.PROVIDER_NAME, "gemini")
 

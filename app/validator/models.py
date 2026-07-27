@@ -1,12 +1,9 @@
 from dataclasses import dataclass, field
-from typing import Any, List
-
+from typing import Any, Dict
 
 @dataclass
-class QueryResult:
-    """Represents a structured database query result."""
-
-    columns: List[str] = field(default_factory=list)
-    rows: List[List[Any]] = field(default_factory=list)
-    row_count: int = 0
-    execution_time_ms: float = 0.0
+class APIResponseData:
+    """Represents a structured API response."""
+    status_code: int = 0
+    data: Dict[str, Any] = field(default_factory=dict)
+    message: str = ""
