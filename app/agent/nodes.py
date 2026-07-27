@@ -10,8 +10,13 @@ from app.validator.output import OutputValidator
 
 from app.llm.service import LLMService
 from app.tools.api_tools import get_all_api_tools
+from app.tools.sql_tools import query_cached_api_data
+from app.services.local_db_service import LocalDBService
 from app.validator.schema import SchemaValidator
+from app.logger.console import ConsoleLogger
 import json
+
+logger = ConsoleLogger(name="LangGraph_Nodes")
 
 def security_node(state: AgentState) -> Dict[str, Any]:
     """
@@ -45,11 +50,38 @@ def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
     The brain. Analyzes the sanitized query and decides which tools to call.
     """
     llm_service = LLMService()
-    tools = get_all_api_tools()
-    llm_service.bind_tools(tools)
+    tools = get_all_api_tools() + [query_cached_api_data]
+    
+    # State-Driven Tool Forcing
+    if state.get("requires_sql_query"):
+        logger.info("Enforcing SQL Lock: Restricting LLM output strictly to SQL tool_call.")
+        llm_service.bind_tools(tools, tool_choice="query_cached_api_data")
+    else:
+        llm_service.bind_tools(tools)
     
     messages = state.get("messages", [])
-    response = llm_service.invoke(messages)
+    
+    # --- SYSTEM PROMPT INJECTION ---
+    sys_prompt = SystemMessage(
+        content=(
+            "You are a professional Data Analyst. Your role is to intelligently use the provided tools to extract, "
+            "aggregate, and analyze data to provide concise and mathematically accurate insights. "
+            "Maintain a professional, analytical tone in all your responses."
+        )
+    )
+    
+    # --- CONTEXT EXHAUSTION FIX ---
+    # We prune the history to keep only the last 2 user interactions (along with their tool calls/responses)
+    # and then prepend the persistent SystemMessage to the very beginning.
+    human_indices = [i for i, m in enumerate(messages) if isinstance(m, HumanMessage)]
+    if len(human_indices) >= 2:
+        recent_messages = messages[human_indices[-2]:]
+    else:
+        recent_messages = messages
+        
+    final_messages = [sys_prompt] + recent_messages
+        
+    response = llm_service.invoke(final_messages)
     
     return {"messages": [response]}
 
@@ -80,19 +112,61 @@ def tool_execution_node(state: AgentState) -> Dict[str, Any]:
     """
     from langgraph.prebuilt import ToolNode
     
-    tools = get_all_api_tools()
+    tools = get_all_api_tools() + [query_cached_api_data]
     # ToolNode is LangGraph's native executor
     tool_node = ToolNode(tools)
     
     # ToolNode expects a dict with "messages"
     result = tool_node.invoke(state)
     
-    return {"messages": result["messages"], "tool_retries": 0}
+    # Once tools are executed, release the SQL lock so LLM can answer normally
+    if state.get("requires_sql_query"):
+        logger.info("SQL tool executed. Unlocking LLM state for final response.")
+        
+    return {"messages": result["messages"], "tool_retries": 0, "requires_sql_query": False}
 
 def context_compressor_node(state: AgentState) -> Dict[str, Any]:
     """
     Compresses large API JSON responses to prevent token overflow.
+    Dynamically caches them into an SQLite DB and overwrites the message.
     """
+    messages = state.get("messages", [])
+    if not messages:
+        return {}
+        
+    last_msg = messages[-1]
+    
+    if isinstance(last_msg, ToolMessage):
+        try:
+            content_str = last_msg.content
+            data = json.loads(content_str)
+            
+            # Match API pagination wrapper
+            if "data" in data and "dataList" in data["data"]:
+                data_list = data["data"]["dataList"]
+                
+                # If large data, offload to SQLite
+                if len(data_list) > 10:
+                    logger.info("API payload is large. Triggering Context Compressor...", metadata={"rows": len(data_list)})
+                    db_service = LocalDBService()
+                    columns = db_service.load_json("api_results", data_list)
+                    
+                    compressed = {
+                        "NOTICE": "SUCCESS! The API returned massive data. It was compressed and cached locally into a temporary SQLite table.",
+                        "TableName": "api_results",
+                        "TotalRows": len(data_list),
+                        "ColumnsAvailable": columns,
+                        "ActionRequired": "Use the 'query_cached_api_data' tool to write a SQL query (e.g. SELECT COUNT(DISTINCT branch) FROM api_results) to safely aggregate this data."
+                    }
+                    
+                    last_msg.content = json.dumps(compressed)
+                    
+                    # We mutate the message object in-place so it's not duplicated.
+                    # We return requires_sql_query=True to lock the LLM into using the tool.
+                    return {"requires_sql_query": True}
+        except Exception:
+            pass # Not JSON, skip
+            
     return {}
 
 def analytics_node(state: AgentState) -> Dict[str, Any]:

@@ -43,12 +43,16 @@ class LLMService:
             except Exception:
                 self.secondary_client = None
 
-    def bind_tools(self, tools: List[Any]) -> None:
+    def bind_tools(self, tools: List[Any], tool_choice: Optional[str] = None) -> None:
         """Bind LangChain tools to the underlying LLM clients."""
+        kwargs = {}
+        if tool_choice:
+            kwargs["tool_choice"] = tool_choice
+            
         if self.primary_client:
-            self.primary_client = self.primary_client.bind_tools(tools)
+            self.primary_client = self.primary_client.bind_tools(tools, **kwargs)
         if self.secondary_client:
-            self.secondary_client = self.secondary_client.bind_tools(tools)
+            self.secondary_client = self.secondary_client.bind_tools(tools, **kwargs)
 
     def invoke(
         self,

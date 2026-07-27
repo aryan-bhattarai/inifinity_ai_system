@@ -11,11 +11,11 @@ class APIServiceConfig:
     USERNAME = os.environ.get("API_USERNAME")
     PASSWORD = os.environ.get("API_PASSWORD")
     CLIENT_ID = os.environ.get("API_CLIENT_ID")
-    
-    _cached_token: Optional[str] = None
 
 class ToolCallService:
     """Service to handle internal API authentication and HTTP requests."""
+    
+    _cached_token: Optional[str] = None
     
     @classmethod
     def get_token(cls) -> str:
@@ -80,19 +80,11 @@ class ToolCallService:
 # ==========================================
 
 class LimitOnlySchema(BaseModel):
-    limit: int = Field(
-        default=20, 
-        description="The maximum number of records to retrieve from the API. Defaults to 20. Max allowed is 500. Only increase this if the user asks for a large comprehensive list. The backend handles pagination automatically."
-    )
+    limit: int = Field(default=20, description="Max records to retrieve. ALWAYS use limit=500 if the user asks for historical totals or does NOT specify a specific date.")
 
 class LimitAndDateSchema(BaseModel):
-    limit: int = Field(
-        default=20, 
-        description="The maximum number of records to retrieve from the API. Defaults to 20. Max allowed is 500."
-    )
-    toDate: str = Field(
-        description="The exact target date to fetch the statistics for. Must be strictly formatted as a string in YYYY-MM-DD format (e.g., '2025-07-20')."
-    )
+    limit: int = Field(default=20, description="Max records to retrieve. ALWAYS use limit=500 if you need a comprehensive dataset.")
+    toDate: str = Field(description="Target date in YYYY-MM-DD format. ONLY use this tool if the user explicitly provided a date in their request.")
 
 # ==========================================
 # LANGCHAIN TOOLS
@@ -101,21 +93,9 @@ class LimitAndDateSchema(BaseModel):
 @tool(args_schema=LimitOnlySchema)
 def get_dashboard_bulk_count(limit: int = 20) -> Dict[str, Any]:
     """
-    Fetches the Dashboard Bulk Count list for the entire organization.
-    
-    WHAT IT DOES:
-    Returns raw statistical COUNTS of people, entities, or items. 
-    It will return the total count of Branches, Borrowers, Deposits, active Loans, and Staff members across the system.
-    
-    WHEN TO USE:
-    Use this strictly when the user asks "How many..." (e.g., "How many borrowers do we have?", "What is the total number of branches?").
-    Do NOT use this if the user asks about financial amounts, money, currency, or balances.
-    
-    PARAMETERS:
-    - limit (int): How many records to return. Default 20.
-    
-    RETURNS:
-    A JSON dictionary containing a `dataList` array with the statistical counts.
+    Returns raw statistical COUNTS of people/entities. 
+    Use this for: total number of branches, borrowers, deposits, active loans, etc.
+    Do NOT use this for financial money/amounts.
     """
     payload = {
         "currentPageNumber": 1,
@@ -127,21 +107,9 @@ def get_dashboard_bulk_count(limit: int = 20) -> Dict[str, Any]:
 @tool(args_schema=LimitOnlySchema)
 def get_dashboard_bulk_amount(limit: int = 20) -> Dict[str, Any]:
     """
-    Fetches the Dashboard Bulk Amount list for the entire organization.
-    
-    WHAT IT DOES:
     Returns FINANCIAL AMOUNTS and currency metrics. 
-    It will return the total monetary value of Loan Outstandings, Savings Balances, total Disbursements, and Revenue/Expenses.
-    
-    WHEN TO USE:
-    Use this strictly when the user asks "How much..." or asks about money, currency, or financial volume (e.g., "What is our total savings balance?", "How much is outstanding in loans?").
-    Do NOT use this if the user asks for raw counts of people (borrowers/branches).
-    
-    PARAMETERS:
-    - limit (int): How many records to return. Default 20.
-    
-    RETURNS:
-    A JSON dictionary containing a `dataList` array with the financial amounts.
+    Use this for: total loan outstandings, savings balances, total disbursements, revenue/expenses.
+    Do NOT use this for raw counts of people (borrowers/branches).
     """
     payload = {
         "currentPageNumber": 1,
@@ -153,17 +121,7 @@ def get_dashboard_bulk_amount(limit: int = 20) -> Dict[str, Any]:
 @tool(args_schema=LimitAndDateSchema)
 def get_dashboard_count_by_date(toDate: str, limit: int = 20) -> Dict[str, Any]:
     """
-    Fetches the Dashboard Count list filtered up to a specific target Date.
-    
-    WHAT IT DOES:
-    Returns the exact same raw statistical COUNTS (Branches, Borrowers, Deposits) as `get_dashboard_bulk_count`, but strictly filtered for the date provided.
-    
-    WHEN TO USE:
-    Use this when the user asks "How many borrowers did we have on July 20th?" or "Total branches as of 2025-01-01".
-    
-    PARAMETERS:
-    - toDate (str): The target date in YYYY-MM-DD format.
-    - limit (int): How many records to return. Default 20.
+    Returns raw statistical COUNTS (Branches, Borrowers, Deposits) filtered up to a specific target Date.
     """
     payload = {
         "currentPageNumber": 1,
@@ -176,17 +134,7 @@ def get_dashboard_count_by_date(toDate: str, limit: int = 20) -> Dict[str, Any]:
 @tool(args_schema=LimitAndDateSchema)
 def get_dashboard_amount_by_date(toDate: str, limit: int = 20) -> Dict[str, Any]:
     """
-    Fetches the Dashboard Amount list filtered up to a specific target Date.
-    
-    WHAT IT DOES:
-    Returns the exact same FINANCIAL AMOUNTS (Savings Balances, Loan Outstandings) as `get_dashboard_bulk_amount`, but strictly filtered for the date provided.
-    
-    WHEN TO USE:
-    Use this when the user asks "What was the total savings balance on July 20th?" or "Financial outstandings as of 2025-01-01".
-    
-    PARAMETERS:
-    - toDate (str): The target date in YYYY-MM-DD format.
-    - limit (int): How many records to return. Default 20.
+    Returns FINANCIAL AMOUNTS (Savings Balances, Loan Outstandings) filtered up to a specific target Date.
     """
     payload = {
         "currentPageNumber": 1,
@@ -200,16 +148,7 @@ def get_dashboard_amount_by_date(toDate: str, limit: int = 20) -> Dict[str, Any]
 def get_user_list(limit: int = 20) -> Dict[str, Any]:
     """
     Fetches the system User List from the platform.
-    
-    WHAT IT DOES:
-    Returns a comprehensive list of all registered employees, administrators, and users on the platform.
-    The returned data includes internal fields like `userId`, `userName`, `loginName`, and whether they have `isAdmin` privileges.
-    
-    WHEN TO USE:
-    Use this when the user asks to see the list of users, wants to find a specific employee, or wants to check who has admin rights.
-    
-    PARAMETERS:
-    - limit (int): How many records to return. Default 20.
+    Returns userId, userName, loginName, and isAdmin.
     """
     payload = {
         "currentPageNumber": 1,
