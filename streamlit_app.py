@@ -16,11 +16,11 @@ st.markdown("---")
 if "graph_app" not in st.session_state:
     st.session_state.graph_app = build_graph()
     
-if "thread_state" not in st.session_state:
-    st.session_state.thread_state = {"messages": []}
+if "chat_history" not in st.session_state:
+    st.session_state.chat_history = []
 
 # Render Chat History
-for msg in st.session_state.thread_state["messages"]:
+for msg in st.session_state.chat_history:
     if isinstance(msg, HumanMessage):
         with st.chat_message("user"):
             st.write(msg.content)
@@ -49,17 +49,28 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
     with st.chat_message("user"):
         st.write(prompt)
         
-    st.session_state.thread_state["messages"].append(HumanMessage(content=prompt))
+    st.session_state.chat_history.append(HumanMessage(content=prompt))
     
     # Execute Graph
     with st.spinner("Analyzing data and generating SQL..."):
         try:
-            final_state = st.session_state.graph_app.invoke(st.session_state.thread_state)
+            # We pass a thread_id in the config for Redis Memory
+            config = {"configurable": {"thread_id": "streamlit_user"}}
+            final_state = st.session_state.graph_app.invoke({"user_input": prompt}, config=config)
             
-            # Find and render ONLY the new messages
-            new_messages = final_state["messages"][len(st.session_state.thread_state["messages"]):]
+            # The backend state returns the *pruned* memory array. 
+            # We just need to extract the newly generated AI/Tool messages to show in the UI.
+            # Since the user input was exactly 1 message, everything after the user input in the final state is new for this turn.
+            # Actually, the safest way is to find the LAST HumanMessage in final_state and take everything after it.
+            messages = final_state.get("messages", [])
+            human_indices = [i for i, m in enumerate(messages) if isinstance(m, HumanMessage)]
+            if human_indices:
+                new_messages = messages[human_indices[-1] + 1:]
+            else:
+                new_messages = []
             
             for msg in new_messages:
+                st.session_state.chat_history.append(msg)
                 if isinstance(msg, AIMessage):
                     if msg.content:
                         with st.chat_message("assistant"):
@@ -77,8 +88,5 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
                         except:
                             st.write(msg.content)
                             
-            # Save state
-            st.session_state.thread_state = final_state
-            
         except Exception as e:
             st.error(f"Execution Error: {e}")

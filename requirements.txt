@@ -5,9 +5,13 @@ langchain-openai
 langchain-google-genai
 langgraph
 langgraph-checkpoint-sqlite
+pytest
+pytest-asyncio
+httpx
 psutil
 pydantic
 pydantic-settings
+redis
 sqlalchemy
 sqlparse
 tiktoken

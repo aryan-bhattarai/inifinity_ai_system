@@ -39,6 +39,11 @@ class Settings(BaseSettings):
 
     # Database configuration
     MYSQL_ROOT_PASSWORD: str = ""
+    
+    # Memory and Redis configuration
+    REDIS_URL: str = "redis://localhost:6379/0"
+    SHORT_TERM_MEMORY_TTL_SECONDS: int = 86400  # Default 24 hours
+    SHORT_TERM_MEMORY_WINDOW: int = 2  # Number of recent user queries to retain
 
 
 @lru_cache

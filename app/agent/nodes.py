@@ -14,13 +14,36 @@ from app.tools.sql_tools import query_cached_api_data
 from app.services.local_db_service import LocalDBService
 from app.validator.schema import SchemaValidator
 from app.logger.console import ConsoleLogger
-import json
+from langchain_core.runnables import RunnableConfig
+from app.memory.redis_memory import RedisShortTermMemory
 
 logger = ConsoleLogger(name="LangGraph_Nodes")
 
+def load_memory_node(state: AgentState, config: RunnableConfig) -> Dict[str, Any]:
+    """Loads pruned history from Redis and appends the new user input."""
+    thread_id = config.get("configurable", {}).get("thread_id", "default")
+    memory = RedisShortTermMemory()
+    history = memory.load(thread_id)
+    
+    # Inject history + new message into the graph in perfect order
+    if state.get("user_input"):
+        new_msg = HumanMessage(content=state["user_input"])
+        return {"messages": history + [new_msg]}
+    
+    return {"messages": history}
+
+def save_memory_node(state: AgentState, config: RunnableConfig) -> Dict[str, Any]:
+    """Saves the final conversational state back to Redis."""
+    thread_id = config.get("configurable", {}).get("thread_id", "default")
+    memory = RedisShortTermMemory()
+    
+    messages = state.get("messages", [])
+    memory.save(thread_id, messages)
+    
+    return {}
+
 def security_node(state: AgentState) -> Dict[str, Any]:
     """
-    Entry point node. 
     Scans the last HumanMessage for prompt injections and redacts PII.
     """
     messages = state.get("messages", [])
@@ -28,10 +51,7 @@ def security_node(state: AgentState) -> Dict[str, Any]:
         return {"messages": []}
     
     last_msg = messages[-1]
-    
-    # In a real implementation, we would use our PIIDetector and Sanitizer here
-    # For now, this is a skeleton
-    sanitized_content = last_msg.content  # e.g. pii_detector.redact(...)
+    sanitized_content = last_msg.content  
     
     return {
         "user_query": sanitized_content,

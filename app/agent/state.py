@@ -8,6 +8,8 @@ class AgentState(TypedDict):
     """
     # The conversational history and internal scratchpad
     messages: Annotated[Sequence[BaseMessage], operator.add]
+    # The initial raw input from the user (before graph starts)
+    user_input: str
     
     # The original sanitized user query
     user_query: str

@@ -1,5 +1,7 @@
-from app.memory.checkpoint import CheckpointManager
+from app.memory.base import ShortTermMemory
+from app.memory.redis_memory import RedisShortTermMemory
 
 __all__ = [
-    "CheckpointManager",
+    "ShortTermMemory",
+    "RedisShortTermMemory"
 ]
