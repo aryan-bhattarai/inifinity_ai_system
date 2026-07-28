@@ -6,7 +6,7 @@ from langgraph.graph import END
 from app.agent.state import AgentState
 from app.security.pii import PIIDetector
 from app.security.sanitizer import InputSanitizer
-from app.validator.output import OutputValidator
+from app.validator.llm_output_validator import OutputValidator
 
 from app.tools.sql_tools import sql_tools
 from app.validator.tool_args_validator import SchemaValidator
