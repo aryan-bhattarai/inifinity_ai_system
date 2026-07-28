@@ -38,7 +38,16 @@ class Settings(BaseSettings):
     MAX_RETRIES: int = 3
 
     # Database configuration
-    MYSQL_ROOT_PASSWORD: str = ""
+    SQL_DIALECT: str = "tsql"  # Dialect to transpile LLM SQL to (e.g. tsql, mysql, postgres)
+    
+    # SQL Server Connection Details
+    SQL_SERVER: str = "localhost"
+    SQL_DB: str = "LLM_DB"
+    SQL_DRIVER: str = "ODBC Driver 18 for SQL Server"
+    
+    # Placeholders for explicit credentials (if None, Windows Auth is used)
+    SQL_USER: Optional[str] = None
+    SQL_PASSWORD: Optional[str] = None
     
     # Memory and Redis configuration
     REDIS_URL: str = "redis://localhost:6379/0"

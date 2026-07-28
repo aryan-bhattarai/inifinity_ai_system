@@ -11,7 +11,9 @@ httpx
 psutil
 pydantic
 pydantic-settings
+pyodbc
 redis
+sqlglot
 sqlalchemy
 sqlparse
 tiktoken

@@ -1,30 +1,76 @@
-from typing import Dict, Any, List
-from pydantic import BaseModel, Field
+import json
 from langchain_core.tools import tool
-from app.services.local_db_service import LocalDBService
-from app.logger.console import ConsoleLogger
+from pydantic import BaseModel, Field
+from typing import Optional, List
+from app.services.database_service import DatabaseService
 
-logger = ConsoleLogger(name="SQL_Engine")
+class GetSchemaInput(BaseModel):
+    table_names: Optional[List[str]] = Field(
+        default=None, 
+        description="Optional list of specific table names to retrieve. If null, returns all tables in the database."
+    )
 
-class SQLQuerySchema(BaseModel):
-    query: str = Field(description="The exact SQLite query to execute against the 'api_results' table.")
-
-@tool(args_schema=SQLQuerySchema)
-def query_cached_api_data(query: str) -> List[Dict[str, Any]]:
+@tool("get_database_schema", args_schema=GetSchemaInput)
+def get_database_schema(table_names: Optional[List[str]] = None) -> str:
     """
-    Executes a SQL query against the dynamically cached API data.
+    ALWAYS call this tool BEFORE writing any SQL queries if you do not know the exact table names or columns.
+    Returns the real, live database schema containing table names, columns, and data types.
+    """
+    db = DatabaseService()
     
-    WHEN TO USE:
-    Use this tool IMMEDIATELY after an API tool returns a compression notice telling you that the data was cached into the 'api_results' table.
-    Write standard SQLite syntax to aggregate, count, or filter the data.
-    Example: SELECT COUNT(DISTINCT branch) FROM api_results;
-    """
-    logger.info("Executing LLM-generated SQL against local cache", metadata={"query": query})
-    db_service = LocalDBService()
     try:
-        result = db_service.execute_query(query)
-        logger.debug("SQL execution successful", metadata={"rows_returned": len(result)})
-        return result
+        if table_names:
+            # Safely format table names for the IN clause
+            tables_str = ", ".join([f"'{t}'" for t in table_names])
+            query = f"""
+                SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE 
+                FROM INFORMATION_SCHEMA.COLUMNS 
+                WHERE TABLE_NAME IN ({tables_str})
+            """
+        else:
+            query = """
+                SELECT TABLE_NAME, COLUMN_NAME, DATA_TYPE 
+                FROM INFORMATION_SCHEMA.COLUMNS 
+            """
+            
+        rows = db.execute_query(query)
+        
+        if not rows:
+            return json.dumps({"error": "No schema information found. Make sure tables exist in the database."})
+            
+        # Format the schema beautifully into a JSON object
+        schema_dict = {}
+        for row in rows:
+            t_name = row["TABLE_NAME"]
+            c_name = row["COLUMN_NAME"]
+            d_type = row["DATA_TYPE"]
+            
+            if t_name not in schema_dict:
+                schema_dict[t_name] = {"columns": []}
+            schema_dict[t_name]["columns"].append(f"{c_name} ({d_type})")
+            
+        return json.dumps(schema_dict, indent=2)
+        
     except Exception as e:
-        logger.error("SQL execution failed", metadata={"error": str(e), "query": query})
-        return [{"error": str(e)}]
+        return json.dumps({"error": f"Failed to retrieve schema: {str(e)}"})
+
+
+class ExecuteSQLInput(BaseModel):
+    query: str = Field(..., description="The standard SQL SELECT query to execute.")
+
+@tool("execute_read_only_sql", args_schema=ExecuteSQLInput)
+def execute_read_only_sql(query: str) -> str:
+    """
+    Executes a read-only SQL SELECT query against the Enterprise Analytics database.
+    Your query will be automatically validated, capped at LIMIT 10 (unless aggregated), and transpiled to the correct dialect.
+    DO NOT attempt to drop, update, or delete data.
+    """
+    db = DatabaseService()
+    try:
+        rows = db.execute_query(query)
+        # We use default=str to handle dates/decimals that aren't JSON serializable by default
+        return json.dumps(rows, default=str, indent=2)
+    except Exception as e:
+        return json.dumps({"error": f"Database execution failed: {str(e)}"})
+
+sql_tools = [get_database_schema, execute_read_only_sql]

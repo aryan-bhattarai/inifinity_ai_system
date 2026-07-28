@@ -8,7 +8,6 @@ from app.agent.nodes import (
     llm_reasoner_node,
     tool_validator_node,
     tool_execution_node,
-    context_compressor_node,
     analytics_node,
     graphing_node,
     long_term_memory_node,
@@ -59,7 +58,6 @@ def build_graph() -> StateGraph:
     workflow.add_node("llm_reasoner_node", llm_reasoner_node)
     workflow.add_node("tool_validator_node", tool_validator_node)
     workflow.add_node("tool_execution_node", tool_execution_node)
-    workflow.add_node("context_compressor_node", context_compressor_node)
     workflow.add_node("analytics_node", analytics_node)
     workflow.add_node("graphing_node", graphing_node)
     workflow.add_node("long_term_memory_node", long_term_memory_node)
@@ -88,8 +86,7 @@ def build_graph() -> StateGraph:
     )
     
     # Linear flow after tool execution
-    workflow.add_edge("tool_execution_node", "context_compressor_node")
-    workflow.add_edge("context_compressor_node", "analytics_node")
+    workflow.add_edge("tool_execution_node", "analytics_node")
     workflow.add_edge("analytics_node", "graphing_node")
     workflow.add_edge("graphing_node", "long_term_memory_node")
     workflow.add_edge("long_term_memory_node", "llm_reasoner_node") # Loop back to LLM to digest the fetched API data

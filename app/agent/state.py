@@ -28,6 +28,3 @@ class AgentState(TypedDict):
     
     # Optional context or compressed data from API responses
     context: str
-    
-    # State control flag to force LLM to use the SQL tool
-    requires_sql_query: bool
