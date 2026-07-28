@@ -7,6 +7,7 @@ from app.agent.state import AgentState
 from app.security.pii import PIIDetector
 from app.security.sanitizer import InputSanitizer
 from app.validator.llm_output_validator import OutputValidator
+from app.llm.service import LLMService
 
 from app.tools.sql_tools import sql_tools
 from app.validator.tool_args_validator import SchemaValidator
