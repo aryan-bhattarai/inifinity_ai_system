@@ -35,17 +35,19 @@ def should_continue_from_llm(state: AgentState) -> Literal["tool_validator_node"
 
 def should_execute_tools(state: AgentState) -> Literal["tool_execution_node", "graceful_fallback_node", "llm_reasoner_node"]:
     """Edge logic: Check if tools passed validation or if we need to retry."""
-    # Logic to check if the last message was a ToolMessage with an error
     messages = state.get("messages", [])
     retries = state.get("tool_retries", 0)
     
     if retries >= MAX_RETRIES:
         return "graceful_fallback_node"
         
-    # If validation passed (mock logic for now)
-    # return "tool_execution_node"
+    # If the last message is a ToolMessage, it means the validator rejected the tool call 
+    # and appended an error message. Route back to LLM to self-correct.
+    from langchain_core.messages import ToolMessage
+    if messages and isinstance(messages[-1], ToolMessage):
+        return "llm_reasoner_node"
     
-    # If validation failed, route back to LLM to fix it
+    # If it's still an AIMessage, validation passed. Execute it.
     return "tool_execution_node"
 
 def build_graph() -> StateGraph:
