@@ -118,24 +118,38 @@ def tool_validator_node(state: AgentState) -> Dict[str, Any]:
     sql_validator = SQLSecurityValidator()
     
     validated_calls = []
+    tool_map = {t.name: t for t in sql_tools}
     
     for call in last_msg.tool_calls:
         tool_name = call.get("name")
         args = call.get("args", {})
         
         # 1. Structural schema validation
-        is_valid, error_msg = validator.validate_tool_call(tool_name, args)
-        
-        if not is_valid:
-            logger.error(f"Tool Schema Validation failed for {tool_name}", metadata={"error": error_msg})
+        if tool_name not in tool_map:
             return {
                 "messages": [ToolMessage(
-                    content=f"Schema Validation Error: {error_msg}. Please fix the arguments.",
+                    content=f"Error: Tool '{tool_name}' does not exist.",
                     name=tool_name,
                     tool_call_id=call.get("id")
                 )],
                 "tool_retries": state.get("tool_retries", 0) + 1
             }
+            
+        schema_model = tool_map[tool_name].args_schema
+        if schema_model:
+            from app.validator.tool_args_validator import SchemaValidationException
+            try:
+                SchemaValidator.validate_tool_input(args, schema_model)
+            except SchemaValidationException as e:
+                logger.error(f"Tool Schema Validation failed for {tool_name}", metadata={"error": str(e)})
+                return {
+                    "messages": [ToolMessage(
+                        content=f"Schema Validation Error: {str(e)}. Please fix the arguments.",
+                        name=tool_name,
+                        tool_call_id=call.get("id")
+                    )],
+                    "tool_retries": state.get("tool_retries", 0) + 1
+                }
             
         # 2. SQL AST Validation (if tool executes SQL)
         if tool_name == "execute_read_only_sql":
