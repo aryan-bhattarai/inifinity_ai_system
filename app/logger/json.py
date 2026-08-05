@@ -8,8 +8,9 @@ from app.logger.base import Logger
 class JSONLogger(Logger):
     """JSON logger implementation emitting structured JSON lines."""
 
-    def __init__(self, file_path: str = "logs/app.json.log") -> None:
+    def __init__(self, name: str, file_path: str = "logs/app.json.log") -> None:
         self._file_path = file_path
+        self.name = name
         Path(file_path).parent.mkdir(parents=True, exist_ok=True)
 
     @property
@@ -26,6 +27,7 @@ class JSONLogger(Logger):
         log_entry = {
             "timestamp": datetime.now(timezone.utc).isoformat(),
             "level": level.upper(),
+            "name": self.name,
             "message": message,
             "metadata": metadata or {},
         }
