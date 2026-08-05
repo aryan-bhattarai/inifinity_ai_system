@@ -1,7 +1,7 @@
 import json
 import redis
 from typing import List, Any
-from langchain_core.messages import messages_from_dict, message_to_dict, HumanMessage
+from langchain_core.messages import messages_from_dict, message_to_dict, HumanMessage, BaseMessage
 from app.memory.base import ShortTermMemory
 from app.config import get_settings
 from app.logger.console import ConsoleLogger
@@ -15,16 +15,19 @@ class RedisShortTermMemory(ShortTermMemory):
     and sets a TTL on the thread key to prevent RAM exhaustion.
     """
 
+
     def __init__(self):
         self.settings = get_settings()
         self.client = redis.Redis.from_url(self.settings.REDIS_URL, decode_responses=True)
         self.window_size = self.settings.SHORT_TERM_MEMORY_WINDOW
         self.ttl = self.settings.SHORT_TERM_MEMORY_TTL_SECONDS
 
-    def _get_key(self, thread_id: str) -> str:
-        return f"memory:short_term:{thread_id}"
+        self.logger = ConsoleLogger("REDIS_MEMORY")
 
-    def load(self, thread_id: str) -> List[Any]:
+    def _get_key(self, thread_id: str) -> str:
+        return "memory:short_term:{thread_id}"
+
+    def load(self, thread_id: str) -> List[BaseMessage]:
         """Loads and deserializes messages from Redis."""
         key = self._get_key(thread_id)
         try:
@@ -33,12 +36,14 @@ class RedisShortTermMemory(ShortTermMemory):
                 return []
             
             dict_messages = json.loads(data)
+            self.logger.info(f"Loaded messages from the memory for {thread_id}")
+            
             return messages_from_dict(dict_messages)
         except Exception as e:
-            logger.error(f"Failed to load memory for {thread_id}", metadata={"error": str(e)})
+            self.logger.error(f"Failed to load memory for {thread_id}", metadata={"error": str(e)})
             return []
 
-    def save(self, thread_id: str, messages: List[Any]) -> None:
+    def save(self, thread_id: str, messages: List[BaseMessage]) -> None:
         """
         Prunes the messages array to keep only the last N human interactions,
         serializes them, and saves to Redis with a TTL.
@@ -59,14 +64,14 @@ class RedisShortTermMemory(ShortTermMemory):
             key = self._get_key(thread_id)
             self.client.set(key, json.dumps(dict_messages), ex=self.ttl)
             
-            logger.info(f"Saved pruned memory to Redis", metadata={"thread_id": thread_id, "messages_retained": len(pruned_messages)})
+            self.logger.info(f"Saved pruned memory to Redis", metadata={"thread_id": thread_id, "messages_retained": len(pruned_messages)})
         except Exception as e:
-            logger.error(f"Failed to save memory for {thread_id}", metadata={"error": str(e)})
+            self.logger.error(f"Failed to save memory for {thread_id}", metadata={"error": str(e)})
 
     def clear(self, thread_id: str) -> None:
         """Deletes the memory key from Redis."""
         try:
             self.client.delete(self._get_key(thread_id))
-            logger.info(f"Cleared memory for {thread_id}")
+            self.logger.info(f"Cleared memory for {thread_id}")
         except Exception as e:
-            logger.error(f"Failed to clear memory for {thread_id}", metadata={"error": str(e)})
+            self.logger.error(f"Failed to clear memory for {thread_id}", metadata={"error": str(e)})
