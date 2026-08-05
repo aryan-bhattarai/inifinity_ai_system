@@ -3,6 +3,7 @@ from app.logger.base import Logger
 from app.security.models import SanitizedInput, SecurityViolationException
 from app.security.pii import PIIDetector
 from app.security.sanitizer import InputSanitizer
+from app.logger.console import ConsoleLogger
 
 
 class SecurityPipeline:
@@ -16,17 +17,20 @@ class SecurityPipeline:
     ) -> None:
         self.input_sanitizer = input_sanitizer or InputSanitizer()
         self.pii_detector = pii_detector or PIIDetector()
-        self.logger = logger
+        self.logger = logger or ConsoleLogger(name="SECURITY_PIPELINE") 
 
     def process(self, raw_input: str) -> SanitizedInput:
         """Process raw user input through injection check, sanitization, and PII redaction."""
         if self.input_sanitizer.detectInjection(raw_input):
             if self.logger:
                 self.logger.warning(
-                    "Security threat detected: Prompt injection attempt",
+                    message="Security threat detected: Prompt injection attempt",
                     metadata={"raw_input": raw_input},
                 )
-            raise SecurityViolationException("Malicious prompt injection detected.")
+            voilatation_data = SanitizedInput(raw_input=raw_input, is_injection_detected=True)
+            raise SecurityViolationException(
+                f"Injection detected in raw input: {voilatation_data.raw_input}"
+            )
 
         sanitized_text = self.input_sanitizer.sanitize(raw_input)
         pii_matches = self.pii_detector.detect(sanitized_text)

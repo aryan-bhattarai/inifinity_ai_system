@@ -4,7 +4,6 @@ from typing import List
 
 class SecurityViolationException(Exception):
     """Raised when a security threat (e.g. prompt injection) is detected."""
-
     pass
 
 
