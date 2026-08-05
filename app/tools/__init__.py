@@ -1,11 +1,36 @@
 from app.tools.sql_tools import (
     get_database_schema,
     execute_read_only_sql,
-    sql_tools
+    sql_tools,
+)
+from app.tools.dashboard_tools import (
+    get_data_coverage,
+    get_monthly_flow_data,
+    get_monthly_stock_data,
+    get_monthly_stock_changes,
+    get_ytd_flow_data,
+    get_daily_snapshot,
+    get_current_snapshot,
+    dashboard_tools,
 )
 
+# Combined tool list: dashboard tools first (preferred), then SQL fallback
+all_tools = dashboard_tools + sql_tools
+
 __all__ = [
+    # Dashboard analytics tools (structured, preferred by LLM)
+    "get_data_coverage",
+    "get_monthly_flow_data",
+    "get_monthly_stock_data",
+    "get_monthly_stock_changes",
+    "get_ytd_flow_data",
+    "get_daily_snapshot",
+    "get_current_snapshot",
+    "dashboard_tools",
+    # Raw SQL tools (fallback for edge-case queries)
     "get_database_schema",
     "execute_read_only_sql",
-    "sql_tools"
+    "sql_tools",
+    # Combined list
+    "all_tools",
 ]

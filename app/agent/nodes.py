@@ -9,6 +9,7 @@ from app.security.sanitizer import InputSanitizer
 from app.validator.llm_output_validator import OutputValidator
 from app.llm.service import LLMService
 
+from app.tools import all_tools
 from app.tools.sql_tools import sql_tools
 from app.validator.tool_args_validator import SchemaValidator
 from app.validator.sql_security_validator import SQLSecurityValidator
@@ -69,8 +70,8 @@ def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
     The brain. Analyzes the sanitized query and decides which tools to call.
     """
     llm_service = LLMService()
-    # Removed context compressor logic, agent determines tool directly
-    tools = sql_tools
+    # Dashboard tools (preferred) + SQL fallback tools
+    tools = all_tools
     llm_service.bind_tools(tools)
     
     messages = state.get("messages", [])
@@ -78,11 +79,28 @@ def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
     # --- SYSTEM PROMPT INJECTION ---
     sys_prompt = SystemMessage(
         content=(
-            "You are a professional Enterprise Data Analyst. You have direct read-only access to the company's SQL Server database. "
-            "IMPORTANT: You do not know the database schema by default! "
-            "If the user asks a question about data, ALWAYS call the 'get_database_schema' tool first to discover the available tables and columns. "
-            "Once you know the schema, use 'execute_read_only_sql' to fetch the exact data needed to answer the user's question. "
-            "Maintain a professional, analytical tone and provide concise insights."
+            "You are a professional Enterprise Data Analyst for a financial institution. "
+            "You have access to structured dashboard tools and a SQL fallback for analyzing branch-level financial data.\n\n"
+            
+            "TOOL PRIORITY:\n"
+            "1. ALWAYS use the structured dashboard tools FIRST (get_monthly_flow_data, get_monthly_stock_data, "
+            "get_current_snapshot, get_daily_snapshot, get_ytd_flow_data, get_monthly_stock_changes, get_data_coverage). "
+            "These are pre-validated, safe, and optimized.\n"
+            "2. Call 'get_data_coverage' if you are unsure what branches or date ranges exist.\n"
+            "3. ONLY use 'execute_read_only_sql' as a LAST RESORT for complex analytical queries "
+            "that the structured tools cannot answer. If using raw SQL, call 'get_database_schema' first.\n\n"
+            
+            "DATA SEMANTICS (CRITICAL — violating these rules produces WRONG answers):\n"
+            "- STOCK data (member counts, loan outstanding, deposits) = point-in-time snapshots. "
+            "NEVER sum stock values across time periods. Use the latest period for 'current' questions.\n"
+            "- FLOW data (disbursement, recovery, NPL, profit/loss) = period totals. "
+            "You CAN sum flow values across months for multi-month totals.\n"
+            "- Check IS_MONTH_COMPLETE before including the latest month in trend comparisons.\n"
+            "- MONTH_CODE uses the Nepali calendar (Bikram Sambat) in YYYY/MM format. "
+            "Fiscal year runs from month 04 (Shrawan) to 03 (Ashad).\n"
+            "- Dates in daily data use the English (Gregorian) calendar in YYYY-MM-DD format.\n\n"
+            
+            "Maintain a professional, analytical tone. Provide concise insights with context."
         )
     )
     
@@ -118,7 +136,7 @@ def tool_validator_node(state: AgentState) -> Dict[str, Any]:
     sql_validator = SQLSecurityValidator()
     
     validated_calls = []
-    tool_map = {t.name: t for t in sql_tools}
+    tool_map = {t.name: t for t in all_tools}
     
     for call in last_msg.tool_calls:
         tool_name = call.get("name")
@@ -190,7 +208,7 @@ def tool_execution_node(state: AgentState) -> Dict[str, Any]:
     tool_responses = []
     
     # Create a mapping of tool names to functions
-    tool_map = {t.name: t for t in sql_tools}
+    tool_map = {t.name: t for t in all_tools}
     
     for call in last_msg.tool_calls:
         tool_name = call.get("name")
