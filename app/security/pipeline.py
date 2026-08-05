@@ -28,6 +28,9 @@ class SecurityPipeline:
                     metadata={"raw_input": raw_input},
                 )
             voilatation_data = SanitizedInput(raw_input=raw_input, is_injection_detected=True)
+
+            self.logger.critical("Injection detected", metadata={"raw_input": voilatation_data.raw_input, "is_injection_detected": voilatation_data.is_injection_detected})
+
             raise SecurityViolationException(
                 f"Injection detected in raw input: {voilatation_data.raw_input}"
             )
@@ -35,6 +38,8 @@ class SecurityPipeline:
         sanitized_text = self.input_sanitizer.sanitize(raw_input)
         pii_matches = self.pii_detector.detect(sanitized_text)
         redacted_text = self.pii_detector.redact(sanitized_text)
+
+        self.logger.info("Raw input successfully sanitized", metadata={"raw_input": raw_input, "sanitized_text": redacted_text})
 
         return SanitizedInput(
             raw_input=raw_input,
