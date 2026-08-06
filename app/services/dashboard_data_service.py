@@ -347,20 +347,33 @@ class DashboardDataService:
         branch_code: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """
-        Retrieve data coverage metadata: available date ranges, month ranges,
-        branch coverage, and data point counts.
+        Retrieve data coverage metadata dynamically from the existing views.
         """
         self._validate_branch_code(branch_code)
 
-        conditions: List[str] = []
-        params: Dict[str, Any] = {}
-
+        where = ""
+        params = {}
         if branch_code:
-            conditions.append("BRANCH_CODE = :branch_code")
+            where = "WHERE BRANCH_CODE = :branch_code"
             params["branch_code"] = branch_code
 
-        where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT * FROM v_coverage{where_clause} ORDER BY data_type, BRANCH_CODE"
+        # We query the MIN and MAX dates from the actual views instead of relying on a pre-built v_coverage view.
+        # We cast the MIN/MAX results to VARCHAR to ensure the UNION ALL doesn't fail due to type mismatch (DATE vs VARCHAR).
+        query = f"""
+        SELECT 
+            'monthly_flow' AS data_type, 
+            CAST(MIN(MONTH_CODE) AS VARCHAR) AS min_val, 
+            CAST(MAX(MONTH_CODE) AS VARCHAR) AS max_val, 
+            COUNT(*) AS record_count 
+        FROM v_monthly_flow {where}
+        UNION ALL
+        SELECT 
+            'daily_stock' AS data_type, 
+            CAST(MIN(DATA_AS_OF_DATE_ENG) AS VARCHAR) AS min_val, 
+            CAST(MAX(DATA_AS_OF_DATE_ENG) AS VARCHAR) AS max_val, 
+            COUNT(*) AS record_count 
+        FROM v_daily_stock {where}
+        """
 
-        logger.info("Fetching data coverage metadata", metadata={"filters": params})
+        logger.info("Fetching data coverage metadata dynamically", metadata={"filters": params})
         return self._execute(query, params)
