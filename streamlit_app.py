@@ -1,5 +1,7 @@
 import streamlit as st
 import json
+import redis
+import plotly.io as pio
 from dotenv import load_dotenv
 
 # Ensure environment variables are loaded
@@ -42,6 +44,10 @@ for msg in st.session_state.chat_history:
                 st.json(parsed)
             except:
                 st.write(msg.content)
+                
+    elif isinstance(msg, dict) and msg.get("type") == "chart":
+        fig = pio.from_json(msg["json"])
+        st.plotly_chart(fig, use_container_width=True)
 
 # Handle New User Input
 if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
@@ -87,6 +93,25 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
                             st.json(parsed)
                         except:
                             st.write(msg.content)
+                            
+            # Check for generated chart in Redis
+            from app.config import get_settings
+            try:
+                settings = get_settings()
+                r = redis.Redis.from_url(settings.REDIS_URL, decode_responses=True)
+                chart_key = "chart_output:streamlit_user"
+                chart_json = r.get(chart_key)
+                if chart_json:
+                    r.delete(chart_key) # Clean up immediately
+                    
+                    # Store it in session state history so it persists across rerenders
+                    st.session_state.chat_history.append({"type": "chart", "json": chart_json})
+                    
+                    # Render it immediately
+                    fig = pio.from_json(chart_json)
+                    st.plotly_chart(fig, use_container_width=True)
+            except Exception as e:
+                st.error(f"Failed to load chart from Redis: {e}")
                             
         except Exception as e:
             st.error(f"Execution Error: {e}")
