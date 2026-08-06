@@ -1,7 +1,7 @@
 import json
 import redis
 from typing import List, Any
-from langchain_core.messages import messages_from_dict, message_to_dict, HumanMessage, BaseMessage
+from langchain_core.messages import messages_from_dict, message_to_dict, HumanMessage, AIMessage, BaseMessage
 from app.memory.base import ShortTermMemory
 from app.config import get_settings
 from app.logger.console import ConsoleLogger
