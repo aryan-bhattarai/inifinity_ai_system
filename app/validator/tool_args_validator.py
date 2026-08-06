@@ -1,17 +1,19 @@
-from typing import Any, Dict, Type, TypeVar
+from typing import Any, Dict, Type, TypeVar, Optional
 from pydantic import BaseModel, ValidationError
+from app.validator.models import SchemaValidationException
+from app.logger.base import Logger
+from app.logger.console import ConsoleLogger
 
 T = TypeVar("T", bound=BaseModel)
 
-class SchemaValidationException(Exception):
-    """Raised when tool arguments fail schema validation."""
-    pass
 
 class SchemaValidator:
     """Dynamic schema validator for LLM tool inputs using Pydantic."""
+
+    def __init__(self, logger: Optional[Logger] = None):
+        self.logger = ConsoleLogger(name="Tools_Schema_Validator")
     
-    @staticmethod
-    def validate_tool_input(payload: Dict[str, Any], schema_model: Type[T]) -> T:
+    def validate_tool_input(self, payload: Dict[str, Any], schema_model: Type[T]) -> T:
         """
         Validates an arbitrary JSON payload against a dynamic Pydantic schema.
         Raises SchemaValidationException if validation fails.
@@ -28,4 +30,5 @@ class SchemaValidator:
                 error_details.append(f"Field '{loc}': {msg}")
             
             error_message = "Tool input validation failed:\n- " + "\n- ".join(error_details)
+            self.logger.debug(message="Tool input validation failed", metadata="\n- ".join(error_details))            
             raise SchemaValidationException(error_message) from e

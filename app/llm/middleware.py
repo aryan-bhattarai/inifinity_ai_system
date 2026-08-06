@@ -1,53 +1,48 @@
-from typing import Optional, List
-from langchain_core.messages import BaseMessage
-from app.llm.service import LLMService
+from functools import wraps
+from typing import Any, Callable, Dict
+from langchain_core.messages import HumanMessage
+from app.security.pipeline import SecurityPipeline
+from app.validator.llm_output_validator import OutputValidator
 from app.metrics.collector import MetricsCollector
 from app.metrics.token_budget import TokenBudgetService
+from app.llm.service import LLMService
 
+# Initialize existing classes to preserve modularity
+security_pipeline = SecurityPipeline()
+output_validator = OutputValidator()
 
-class LLMMetricsMiddleware:
-    """Decorator middleware wrapping LLMService to track request telemetry metrics and token usage."""
+def before_model(func: Callable) -> Callable:
+    """Decorator to sanitize input and redact PII before the model node runs."""
+    @wraps(func)
+    def wrapper(state: dict, *args, **kwargs) -> Any:
+        messages = state.get("messages", [])
+        if messages:
+            # Check the last message added by the user
+            last_msg = messages[-1]
+            if isinstance(last_msg, HumanMessage) and hasattr(last_msg, "content"):
+                if isinstance(last_msg.content, str):
+                    result = security_pipeline.process(last_msg.content)
+                    # Mutate the prompt directly before LLM sees it
+                    last_msg.content = result.sanitized_input
+                    
+        return func(state, *args, **kwargs)
+    return wrapper
 
-    def __init__(
-        self,
-        service: LLMService,
-        metrics: Optional[MetricsCollector] = None,
-        token_budget: Optional[TokenBudgetService] = None,
-    ) -> None:
-        self.service = service
-        self.metrics = metrics
-        self.token_budget = token_budget
-
-    def invoke(self, messages: List[BaseMessage]) -> BaseMessage:
-        """Invoke LLM service while recording execution timing, request/error counters, and token usage."""
+def after_model(func: Callable) -> Callable:
+    """Decorator to validate and sanitize output after the model node runs."""
+    @wraps(func)
+    def wrapper(state: dict, *args, **kwargs) -> Any:
+        # Run the actual node first
+        result_state = func(state, *args, **kwargs)
         
-        # We squash messages to string just for token budget estimation
-        prompt_str = "\\n".join(str(m.content) for m in messages)
-        
-        # 1. Token budget pre-check
-        if self.token_budget:
-            estimated_tokens = self.token_budget.estimate_tokens(prompt_str)
-            if not self.token_budget.check_budget(estimated_tokens):
-                raise RuntimeError("Token budget limit exceeded for this request.")
-
-        # 2. Execute LLM call with response timing context manager
-        if self.metrics:
-            with self.metrics.measure_timing("llm_response_time"):
-                try:
-                    response = self.service.invoke(messages)
-                    self.metrics.increment("request_count")
-                except Exception as e:
-                    self.metrics.increment("error_count")
-                    raise e
-        else:
-            response = self.service.invoke(messages)
-
-        # 3. Track actual token usage after LLM response
-        if self.token_budget:
-            # Langchain AIMessage often includes token usage metadata
-            usage_metadata = getattr(response, "usage_metadata", None)
-            if usage_metadata:
-                self.token_budget.track_usage(prompt_str, str(response.content))
-                # Future: track accurate usage using usage_metadata["input_tokens"] etc.
-
-        return response
+        # Now sanitize the new output
+        messages = result_state.get("messages", [])
+        if messages:
+            last_msg = messages[-1]
+            # Ensure it's a text response and not a tool call
+            if hasattr(last_msg, "content") and isinstance(last_msg.content, str) and last_msg.content:
+                clean_text = output_validator.sanitizeOutput(last_msg.content)
+                last_msg.content = clean_text
+                
+        return result_state
+    return wrapper

@@ -5,13 +5,11 @@ from typing import Optional
 from app.services.dashboard_data_service import DashboardDataService
 
 
-# ====================================================================== #
 #  Pydantic Schemas for Tool Arguments                                    #
-# ====================================================================== #
 
 class MonthlyFlowInput(BaseModel):
     """Input schema for monthly flow data retrieval."""
-    br_code: Optional[str] = Field(
+    branch_code: Optional[str] = Field(
         default=None,
         description="Branch code to filter by (e.g., '001'). If null, returns all branches."
     )
@@ -35,7 +33,7 @@ class MonthlyFlowInput(BaseModel):
 
 class MonthlyStockInput(BaseModel):
     """Input schema for monthly stock data retrieval."""
-    br_code: Optional[str] = Field(
+    branch_code: Optional[str] = Field(
         default=None,
         description="Branch code to filter by (e.g., '001')."
     )
@@ -55,7 +53,7 @@ class MonthlyStockInput(BaseModel):
 
 class MonthlyStockChangeInput(BaseModel):
     """Input schema for monthly stock change retrieval."""
-    br_code: Optional[str] = Field(
+    branch_code: Optional[str] = Field(
         default=None,
         description="Branch code to filter by (e.g., '001')."
     )
@@ -75,7 +73,7 @@ class MonthlyStockChangeInput(BaseModel):
 
 class YTDFlowInput(BaseModel):
     """Input schema for fiscal year-to-date flow retrieval."""
-    br_code: Optional[str] = Field(
+    branch_code: Optional[str] = Field(
         default=None,
         description="Branch code to filter by (e.g., '001')."
     )
@@ -95,7 +93,7 @@ class YTDFlowInput(BaseModel):
 
 class DailySnapshotInput(BaseModel):
     """Input schema for daily stock snapshot retrieval."""
-    br_code: Optional[str] = Field(
+    branch_code: Optional[str] = Field(
         default=None,
         description="Branch code to filter by (e.g., '001')."
     )
@@ -111,7 +109,7 @@ class DailySnapshotInput(BaseModel):
 
 class CurrentSnapshotInput(BaseModel):
     """Input schema for current (latest) daily snapshot retrieval."""
-    br_code: Optional[str] = Field(
+    branch_code: Optional[str] = Field(
         default=None,
         description="Branch code to filter by (e.g., '001'). If null, returns latest snapshot for ALL branches."
     )
@@ -119,19 +117,17 @@ class CurrentSnapshotInput(BaseModel):
 
 class DataCoverageInput(BaseModel):
     """Input schema for data coverage metadata retrieval."""
-    br_code: Optional[str] = Field(
+    branch_code: Optional[str] = Field(
         default=None,
         description="Branch code to filter by (e.g., '001'). If null, returns coverage for all branches."
     )
 
 
-# ====================================================================== #
 #  Tool Definitions                                                       #
-# ====================================================================== #
 
 @tool("get_monthly_flow_data", args_schema=MonthlyFlowInput)
 def get_monthly_flow_data(
-    br_code: Optional[str] = None,
+    branch_code: Optional[str] = None,
     month_code: Optional[str] = None,
     from_month: Optional[str] = None,
     to_month: Optional[str] = None,
@@ -153,7 +149,7 @@ def get_monthly_flow_data(
     service = DashboardDataService()
     try:
         rows = service.get_monthly_flow(
-            br_code=br_code,
+            branch_code=branch_code,
             month_code=month_code,
             from_month=from_month,
             to_month=to_month,
@@ -166,7 +162,7 @@ def get_monthly_flow_data(
 
 @tool("get_monthly_stock_data", args_schema=MonthlyStockInput)
 def get_monthly_stock_data(
-    br_code: Optional[str] = None,
+    branch_code: Optional[str] = None,
     month_code: Optional[str] = None,
     from_month: Optional[str] = None,
     to_month: Optional[str] = None,
@@ -186,7 +182,7 @@ def get_monthly_stock_data(
     service = DashboardDataService()
     try:
         rows = service.get_monthly_stock(
-            br_code=br_code,
+            branch_code=branch_code,
             month_code=month_code,
             from_month=from_month,
             to_month=to_month,
@@ -198,7 +194,7 @@ def get_monthly_stock_data(
 
 @tool("get_monthly_stock_changes", args_schema=MonthlyStockChangeInput)
 def get_monthly_stock_changes(
-    br_code: Optional[str] = None,
+    branch_code: Optional[str] = None,
     month_code: Optional[str] = None,
     from_month: Optional[str] = None,
     to_month: Optional[str] = None,
@@ -216,7 +212,7 @@ def get_monthly_stock_changes(
     service = DashboardDataService()
     try:
         rows = service.get_monthly_stock_change(
-            br_code=br_code,
+            branch_code=branch_code,
             month_code=month_code,
             from_month=from_month,
             to_month=to_month,
@@ -228,7 +224,7 @@ def get_monthly_stock_changes(
 
 @tool("get_ytd_flow_data", args_schema=YTDFlowInput)
 def get_ytd_flow_data(
-    br_code: Optional[str] = None,
+    branch_code: Optional[str] = None,
     month_code: Optional[str] = None,
     fiscal_year: Optional[str] = None,
 ) -> str:
@@ -248,7 +244,7 @@ def get_ytd_flow_data(
     service = DashboardDataService()
     try:
         rows = service.get_monthly_flow_cumulative(
-            br_code=br_code,
+            branch_code=branch_code,
             month_code=month_code,
             fiscal_year=fiscal_year,
         )
@@ -259,7 +255,7 @@ def get_ytd_flow_data(
 
 @tool("get_daily_snapshot", args_schema=DailySnapshotInput)
 def get_daily_snapshot(
-    br_code: Optional[str] = None,
+    branch_code: Optional[str] = None,
     start_date: Optional[str] = None,
     end_date: Optional[str] = None,
 ) -> str:
@@ -280,7 +276,7 @@ def get_daily_snapshot(
     service = DashboardDataService()
     try:
         rows = service.get_daily_stock(
-            br_code=br_code,
+            branch_code=branch_code,
             start_date=start_date,
             end_date=end_date,
         )
@@ -291,7 +287,7 @@ def get_daily_snapshot(
 
 @tool("get_current_snapshot", args_schema=CurrentSnapshotInput)
 def get_current_snapshot(
-    br_code: Optional[str] = None,
+    branch_code: Optional[str] = None,
 ) -> str:
     """
     Retrieves the LATEST (most recent) daily snapshot per branch.
@@ -307,7 +303,7 @@ def get_current_snapshot(
     """
     service = DashboardDataService()
     try:
-        rows = service.get_daily_current(br_code=br_code)
+        rows = service.get_daily_current(branch_code=branch_code)
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch current snapshot: {str(e)}"})
@@ -315,7 +311,7 @@ def get_current_snapshot(
 
 @tool("get_data_coverage", args_schema=DataCoverageInput)
 def get_data_coverage(
-    br_code: Optional[str] = None,
+    branch_code: Optional[str] = None,
 ) -> str:
     """
     Retrieves metadata about available data coverage: what date ranges and month ranges
@@ -332,15 +328,13 @@ def get_data_coverage(
     """
     service = DashboardDataService()
     try:
-        rows = service.get_coverage(br_code=br_code)
+        rows = service.get_coverage(branch_code=branch_code)
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch data coverage: {str(e)}"})
 
 
-# ====================================================================== #
 #  Exported Tool List                                                     #
-# ====================================================================== #
 
 dashboard_tools = [
     get_data_coverage,

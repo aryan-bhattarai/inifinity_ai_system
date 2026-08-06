@@ -8,6 +8,7 @@ from app.security.pii import PIIDetector
 from app.security.sanitizer import InputSanitizer
 from app.validator.llm_output_validator import OutputValidator
 from app.llm.service import LLMService
+from app.llm.middleware import before_model, after_model
 
 from app.tools import all_tools
 from app.tools.sql_tools import sql_tools
@@ -44,19 +45,9 @@ def save_memory_node(state: AgentState, config: RunnableConfig) -> Dict[str, Any
 
 def security_node(state: AgentState) -> Dict[str, Any]:
     """
-    Scans the last HumanMessage for prompt injections and redacts PII.
+    (Deprecated) Security is now handled via @before_model decorator on llm_reasoner_node.
     """
-    messages = state.get("messages", [])
-    if not messages:
-        return {"messages": []}
-    
-    last_msg = messages[-1]
-    sanitized_content = last_msg.content  
-    
-    return {
-        "user_query": sanitized_content,
-        "tool_retries": 0
-    }
+    return {}
 
 def semantic_cache_node(state: AgentState) -> Dict[str, Any]:
     """
@@ -65,9 +56,12 @@ def semantic_cache_node(state: AgentState) -> Dict[str, Any]:
     """
     return {}
 
+@before_model
+@after_model
 def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
     """
     The brain. Analyzes the sanitized query and decides which tools to call.
+    Decorated to automatically run security before execution and validation after.
     """
     llm_service = LLMService()
     # Dashboard tools (preferred) + SQL fallback tools
@@ -82,8 +76,12 @@ def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
             "You are a professional Enterprise Data Analyst for a financial institution. "
             "You have access to structured dashboard tools and a SQL fallback for analyzing branch-level financial data.\n\n"
             
-            "TOOL PRIORITY:\n"
-            "1. ALWAYS use the structured dashboard tools FIRST (get_monthly_flow_data, get_monthly_stock_data, "
+            "CONVERSATION VS. ANALYSIS:\n"
+            "- If the user engages in normal conversation, greetings, or asks general questions unrelated to the database, reply naturally and directly without using any tools.\n"
+            "- If the user asks a question requiring data analysis or database lookups, you MUST use the provided tools to fulfill the request.\n\n"
+            
+            "TOOL PRIORITY (When data is needed):\n"
+            "1. ALWAYS try the structured dashboard tools FIRST (get_monthly_flow_data, get_monthly_stock_data, "
             "get_current_snapshot, get_daily_snapshot, get_ytd_flow_data, get_monthly_stock_changes, get_data_coverage). "
             "These are pre-validated, safe, and optimized.\n"
             "2. Call 'get_data_coverage' if you are unsure what branches or date ranges exist.\n"
@@ -91,7 +89,7 @@ def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
             "that the structured tools cannot answer. If using raw SQL, call 'get_database_schema' first.\n\n"
             
             "DATA SEMANTICS (CRITICAL — violating these rules produces WRONG answers):\n"
-            "- STOCK data (member counts, loan outstanding, deposits) = point-in-time snapshots. "
+            "- STOCK data (member counts, loan outstanding, deposits) = point-in-time. "
             "NEVER sum stock values across time periods. Use the latest period for 'current' questions.\n"
             "- FLOW data (disbursement, recovery, NPL, profit/loss) = period totals. "
             "You CAN sum flow values across months for multi-month totals.\n"
@@ -260,19 +258,13 @@ def long_term_memory_node(state: AgentState) -> Dict[str, Any]:
 
 def output_sanitization_node(state: AgentState) -> Dict[str, Any]:
     """
-    Exit point node. 
-    Runs the final AIMessage through OutputValidator.
+    (Deprecated) Output sanitization is now handled via @after_model decorator on llm_reasoner_node.
     """
     messages = state.get("messages", [])
     if not messages:
         return {"final_output": ""}
         
     last_msg = messages[-1]
-    
-    # Example logic using our OutputValidator
-    # validator = OutputValidator()
-    # final_string = validator.sanitizeOutput(last_msg.content)
-    
     return {"final_output": last_msg.content}
 
 def graceful_fallback_node(state: AgentState) -> Dict[str, Any]:
