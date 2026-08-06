@@ -138,19 +138,22 @@ class DailySnapshotInput(BaseDashboardInput):
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
     def validate_english_dates(cls, v: Optional[str]) -> Optional[str]:
-        if v:
-            v_str = str(v).strip()
-            # Block Nepali Dates
-            if v_str.startswith("207") or v_str.startswith("208"):
-                raise ValueError("Daily snapshot tools require exact English (Gregorian) dates (YYYY-MM-DD). Use 'convert_calendar_date' first if you only have a Nepali date/month.")
+        if not v:
+            return None
             
-            # Enforce exact YYYY-MM-DD format
-            try:
-                datetime.strptime(v_str, "%Y-%m-%d")
-            except ValueError:
-                raise ValueError(f"Invalid date format: '{v_str}'. You MUST format dates exactly as YYYY-MM-DD.")
-            return v_str
-        return v
+        v_str = str(v).strip()
+        # If it looks like a Nepali date, we still have to block it because it can't be auto-corrected to English without a DB call
+        if v_str.startswith("207") or v_str.startswith("208"):
+            raise ValueError("Daily snapshot tools require English dates. Use 'convert_calendar_date' first for Nepali dates.")
+            
+        try:
+            from dateutil import parser
+            # This will intelligently parse formats like MM-DD-YYYY, DD/MM/YYYY, etc.
+            parsed_date = parser.parse(v_str)
+            return parsed_date.strftime("%Y-%m-%d")
+        except Exception:
+            # If the LLM passes literal garbage like '{start_date}', silently ignore the filter instead of crashing
+            return None
 
 
 class CurrentSnapshotInput(BaseDashboardInput):
