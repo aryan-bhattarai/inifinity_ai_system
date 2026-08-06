@@ -12,7 +12,7 @@ TOOL PRIORITY (When data is needed):
 DATA SEMANTICS (CRITICAL — violating these rules produces WRONG answers):
 - STOCK data (member counts, loan outstanding, deposits) = point-in-time. NEVER sum stock values across time periods. Use the latest period for 'current' questions.
 - FLOW data (disbursement, recovery, NPL, profit/loss) = period totals. You CAN sum flow values across months for multi-month totals.
-- Check IS_MONTH_COMPLETE before including the latest month in trend comparisons.
+- Check IS_MONTH_COMPLETED before including the latest month in trend comparisons.
 - MONTH_CODE uses the Nepali calendar (Bikram Sambat) in YYYY/MM format. Fiscal year runs from month 04 (Shrawan) to 03 (Ashad).
 - Dates in daily data use the English (Gregorian) calendar in YYYY-MM-DD format.
 

@@ -106,7 +106,7 @@ class DashboardDataService:
             conditions.append("MONTH_CODE <= :to_month")
             params["to_month"] = to_month
         if complete_only:
-            conditions.append("IS_MONTH_COMPLETE = 1")
+            conditions.append("IS_MONTH_COMPLETED = 1")
 
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
         query = f"SELECT TOP {limit} * FROM v_monthly_flow{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
@@ -303,14 +303,14 @@ class DashboardDataService:
             conditions.append("BRANCH_CODE = :branch_code")
             params["branch_code"] = branch_code
         if start_date:
-            conditions.append("DATA_AS_OF_DATE >= :start_date")
+            conditions.append("DATA_AS_OF_DATE_ENG >= :start_date")
             params["start_date"] = start_date
         if end_date:
-            conditions.append("DATA_AS_OF_DATE <= :end_date")
+            conditions.append("DATA_AS_OF_DATE_ENG <= :end_date")
             params["end_date"] = end_date
 
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM v_daily_stock{where_clause} ORDER BY DATA_AS_OF_DATE DESC, BRANCH_CODE"
+        query = f"SELECT TOP {limit} * FROM v_daily_stock{where_clause} ORDER BY DATA_AS_OF_DATE_ENG DESC, BRANCH_CODE"
 
         logger.info("Fetching daily stock snapshots", metadata={"filters": params})
         return self._execute(query, params)
