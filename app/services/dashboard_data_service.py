@@ -236,6 +236,48 @@ class DashboardDataService:
         logger.info("Fetching cumulative flow data", metadata={"filters": params})
         return self._execute(query, params)
 
+    #  Date Conversion                                                    #
+
+    def convert_calendar_date(
+        self,
+        nepali_month: Optional[str] = None,
+        nepali_date: Optional[str] = None,
+        english_date: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        Bidirectional calendar conversion using DATE_TABLE.
+        """
+        if nepali_month:
+            self._validate_month_code(nepali_month)
+            query = "SELECT MIN(ENG_DATE) AS start_date, MAX(ENG_DATE) AS end_date FROM DATE_TABLE WHERE NEP_DATE LIKE :pattern"
+            res = self._execute(query, {"pattern": f"{nepali_month}/%"})
+            if not res or res[0].get("start_date") is None:
+                return {"error": f"No mapping found for Nepali month {nepali_month}"}
+            return {
+                "english_start_date": str(res[0]["start_date"]),
+                "english_end_date": str(res[0]["end_date"])
+            }
+            
+        elif nepali_date:
+            query = "SELECT ENG_DATE FROM DATE_TABLE WHERE NEP_DATE = :ndate"
+            res = self._execute(query, {"ndate": nepali_date})
+            if not res:
+                return {"error": f"No mapping found for Nepali date {nepali_date}"}
+            return {"english_date": str(res[0]["ENG_DATE"])}
+            
+        elif english_date:
+            query = "SELECT NEP_DATE FROM DATE_TABLE WHERE ENG_DATE = :edate"
+            res = self._execute(query, {"edate": english_date})
+            if not res:
+                return {"error": f"No mapping found for English date {english_date}"}
+            nd = res[0]["NEP_DATE"]
+            return {
+                "nepali_date": nd,
+                "nepali_month": nd[:7] # e.g. "2082/02/15" -> "2082/02"
+            }
+            
+        return {"error": "Must provide exactly one parameter to convert."}
+
     #  Daily Stock (count table — full history)                           #
 
     def get_daily_stock(

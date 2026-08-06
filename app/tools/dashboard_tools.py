@@ -7,7 +7,36 @@ from app.services.dashboard_data_service import DashboardDataService
 
 #  Pydantic Schemas for Tool Arguments                                    #
 
-class MonthlyFlowInput(BaseModel):
+import re
+from datetime import datetime
+from pydantic import BaseModel, Field, field_validator
+
+class BaseDashboardInput(BaseModel):
+    @field_validator("branch_code", mode="before", check_fields=False)
+    @classmethod
+    def clean_branch_code(cls, v: Optional[str]) -> Optional[str]:
+        if v:
+            v = re.sub(r'(?i)^(br|branch)[-\s]*', '', str(v)).strip()
+        return v
+
+    @field_validator("month_code", "from_month", "to_month", mode="before", check_fields=False)
+    @classmethod
+    def clean_month_code(cls, v: Optional[str]) -> Optional[str]:
+        if v:
+            v = str(v).replace("-", "/").replace(".", "/")
+            parts = v.split("/")
+            if len(parts) == 2 and len(parts[1]) == 1:
+                v = f"{parts[0]}/0{parts[1]}"
+        return v
+
+class CalendarConversionInput(BaseModel):
+    """Input schema for bidirectional date conversion."""
+    nepali_month: Optional[str] = Field(default=None, description="Nepali month (YYYY/MM) to convert to English date range.")
+    nepali_date: Optional[str] = Field(default=None, description="Exact Nepali date (YYYY/MM/DD) to convert to English.")
+    english_date: Optional[str] = Field(default=None, description="Exact English date (YYYY-MM-DD) to convert to Nepali.")
+
+
+class MonthlyFlowInput(BaseDashboardInput):
     """Input schema for monthly flow data retrieval."""
     branch_code: Optional[str] = Field(
         default=None,
@@ -31,7 +60,7 @@ class MonthlyFlowInput(BaseModel):
     )
 
 
-class MonthlyStockInput(BaseModel):
+class MonthlyStockInput(BaseDashboardInput):
     """Input schema for monthly stock data retrieval."""
     branch_code: Optional[str] = Field(
         default=None,
@@ -51,7 +80,7 @@ class MonthlyStockInput(BaseModel):
     )
 
 
-class MonthlyStockChangeInput(BaseModel):
+class MonthlyStockChangeInput(BaseDashboardInput):
     """Input schema for monthly stock change retrieval."""
     branch_code: Optional[str] = Field(
         default=None,
@@ -71,7 +100,7 @@ class MonthlyStockChangeInput(BaseModel):
     )
 
 
-class YTDFlowInput(BaseModel):
+class YTDFlowInput(BaseDashboardInput):
     """Input schema for fiscal year-to-date flow retrieval."""
     branch_code: Optional[str] = Field(
         default=None,
@@ -91,7 +120,7 @@ class YTDFlowInput(BaseModel):
     )
 
 
-class DailySnapshotInput(BaseModel):
+class DailySnapshotInput(BaseDashboardInput):
     """Input schema for daily stock snapshot retrieval."""
     branch_code: Optional[str] = Field(
         default=None,
@@ -106,8 +135,25 @@ class DailySnapshotInput(BaseModel):
         description="End date in English/Gregorian calendar, inclusive (YYYY-MM-DD, e.g., '2023-06-25')."
     )
 
+    @field_validator("start_date", "end_date", mode="before")
+    @classmethod
+    def validate_english_dates(cls, v: Optional[str]) -> Optional[str]:
+        if v:
+            v_str = str(v).strip()
+            # Block Nepali Dates
+            if v_str.startswith("207") or v_str.startswith("208"):
+                raise ValueError("Daily snapshot tools require exact English (Gregorian) dates (YYYY-MM-DD). Use 'convert_calendar_date' first if you only have a Nepali date/month.")
+            
+            # Enforce exact YYYY-MM-DD format
+            try:
+                datetime.strptime(v_str, "%Y-%m-%d")
+            except ValueError:
+                raise ValueError(f"Invalid date format: '{v_str}'. You MUST format dates exactly as YYYY-MM-DD.")
+            return v_str
+        return v
 
-class CurrentSnapshotInput(BaseModel):
+
+class CurrentSnapshotInput(BaseDashboardInput):
     """Input schema for current (latest) daily snapshot retrieval."""
     branch_code: Optional[str] = Field(
         default=None,
@@ -115,7 +161,7 @@ class CurrentSnapshotInput(BaseModel):
     )
 
 
-class DataCoverageInput(BaseModel):
+class DataCoverageInput(BaseDashboardInput):
     """Input schema for data coverage metadata retrieval."""
     branch_code: Optional[str] = Field(
         default=None,
@@ -309,6 +355,34 @@ def get_current_snapshot(
         return json.dumps({"error": f"Failed to fetch current snapshot: {str(e)}"})
 
 
+@tool("convert_calendar_date", args_schema=CalendarConversionInput)
+def convert_calendar_date(
+    nepali_month: Optional[str] = None,
+    nepali_date: Optional[str] = None,
+    english_date: Optional[str] = None
+) -> str:
+    """
+    Bidirectional tool to convert between Nepali and English calendars.
+    
+    CRITICAL: Daily snapshot tools require exact English (Gregorian) dates (YYYY-MM-DD).
+    If the user asks for daily data using a Nepali month or date, you MUST use this tool FIRST to translate it.
+    
+    - Pass `nepali_month` (e.g. '2082/02') to get the English start and end dates for that month.
+    - Pass `nepali_date` (e.g. '2082/02/15') to get the exact English date.
+    - Pass `english_date` (e.g. '2023-06-21') to get the exact Nepali date.
+    """
+    service = DashboardDataService()
+    try:
+        result = service.convert_calendar_date(
+            nepali_month=nepali_month,
+            nepali_date=nepali_date,
+            english_date=english_date
+        )
+        return json.dumps(result, indent=2)
+    except Exception as e:
+        return json.dumps({"error": f"Failed to convert date: {str(e)}"})
+
+
 @tool("get_data_coverage", args_schema=DataCoverageInput)
 def get_data_coverage(
     branch_code: Optional[str] = None,
@@ -338,6 +412,7 @@ def get_data_coverage(
 
 dashboard_tools = [
     get_data_coverage,
+    convert_calendar_date,
     get_monthly_flow_data,
     get_monthly_stock_data,
     get_monthly_stock_changes,

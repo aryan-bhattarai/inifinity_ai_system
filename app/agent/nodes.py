@@ -10,7 +10,7 @@ from app.validator.llm_output_validator import OutputValidator
 from app.llm.service import LLMService
 from app.llm.middleware import before_model, after_model
 
-from app.tools import all_tools
+from app.tools import all_tools, dashboard_tools
 from app.tools.sql_tools import sql_tools
 from app.validator.tool_args_validator import SchemaValidator
 from app.validator.sql_security_validator import SQLSecurityValidator
@@ -70,37 +70,10 @@ def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
     
     messages = state.get("messages", [])
     
+    from app.prompts.agent_prompts import MAIN_AGENT_PROMPT
+    
     # --- SYSTEM PROMPT INJECTION ---
-    sys_prompt = SystemMessage(
-        content=(
-            "You are a professional Enterprise Data Analyst for a financial institution. "
-            "You have access to structured dashboard tools and a SQL fallback for analyzing branch-level financial data.\n\n"
-            
-            "CONVERSATION VS. ANALYSIS:\n"
-            "- If the user engages in normal conversation, greetings, or asks general questions unrelated to the database, reply naturally and directly without using any tools.\n"
-            "- If the user asks a question requiring data analysis or database lookups, you MUST use the provided tools to fulfill the request.\n\n"
-            
-            "TOOL PRIORITY (When data is needed):\n"
-            "1. ALWAYS try the structured dashboard tools FIRST (get_monthly_flow_data, get_monthly_stock_data, "
-            "get_current_snapshot, get_daily_snapshot, get_ytd_flow_data, get_monthly_stock_changes, get_data_coverage). "
-            "These are pre-validated, safe, and optimized.\n"
-            "2. Call 'get_data_coverage' if you are unsure what branches or date ranges exist.\n"
-            "3. ONLY use 'execute_read_only_sql' as a LAST RESORT for complex analytical queries "
-            "that the structured tools cannot answer. If using raw SQL, call 'get_database_schema' first.\n\n"
-            
-            "DATA SEMANTICS (CRITICAL — violating these rules produces WRONG answers):\n"
-            "- STOCK data (member counts, loan outstanding, deposits) = point-in-time. "
-            "NEVER sum stock values across time periods. Use the latest period for 'current' questions.\n"
-            "- FLOW data (disbursement, recovery, NPL, profit/loss) = period totals. "
-            "You CAN sum flow values across months for multi-month totals.\n"
-            "- Check IS_MONTH_COMPLETE before including the latest month in trend comparisons.\n"
-            "- MONTH_CODE uses the Nepali calendar (Bikram Sambat) in YYYY/MM format. "
-            "Fiscal year runs from month 04 (Shrawan) to 03 (Ashad).\n"
-            "- Dates in daily data use the English (Gregorian) calendar in YYYY-MM-DD format.\n\n"
-            
-            "Maintain a professional, analytical tone. Provide concise insights with context."
-        )
-    )
+    sys_prompt = SystemMessage(content=MAIN_AGENT_PROMPT)
     
     # --- CONTEXT EXHAUSTION FIX ---
     # We prune the history to keep only the last 2 user interactions (along with their tool calls/responses)
@@ -155,7 +128,7 @@ def tool_validator_node(state: AgentState) -> Dict[str, Any]:
         if schema_model:
             from app.validator.tool_args_validator import SchemaValidationException
             try:
-                SchemaValidator.validate_tool_input(args, schema_model)
+                validator.validate_tool_input(args, schema_model)
             except SchemaValidationException as e:
                 logger.error(f"Tool Schema Validation failed for {tool_name}", metadata={"error": str(e)})
                 return {
