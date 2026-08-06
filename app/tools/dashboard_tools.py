@@ -38,102 +38,41 @@ class CalendarConversionInput(BaseModel):
 
 class MonthlyFlowInput(BaseDashboardInput):
     """Input schema for monthly flow data retrieval."""
-    branch_code: Optional[str] = Field(
-        default=None,
-        description="Branch code to filter by (e.g., '001'). If null, returns all branches."
-    )
-    month_code: Optional[str] = Field(
-        default=None,
-        description="Exact Nepali calendar month code for point lookup (e.g., '2080/03')."
-    )
-    from_month: Optional[str] = Field(
-        default=None,
-        description="Start of month range in Nepali calendar, inclusive (e.g., '2079/04')."
-    )
-    to_month: Optional[str] = Field(
-        default=None,
-        description="End of month range in Nepali calendar, inclusive (e.g., '2080/03')."
-    )
-    complete_only: bool = Field(
-        default=True,
-        description="If true, excludes the current incomplete month. Set false only if the user explicitly asks about the current partial month."
-    )
+    branch_code: Optional[str] = Field(default=None, description="Branch code (e.g. '001'). Null=all.")
+    month_code: Optional[str] = Field(default=None, description="Exact Nepali month (YYYY/MM).")
+    from_month: Optional[str] = Field(default=None, description="Start Nepali month (YYYY/MM).")
+    to_month: Optional[str] = Field(default=None, description="End Nepali month (YYYY/MM).")
+    complete_only: bool = Field(default=True, description="If true, excludes current incomplete month.")
 
 
 class MonthlyStockInput(BaseDashboardInput):
     """Input schema for monthly stock data retrieval."""
-    branch_code: Optional[str] = Field(
-        default=None,
-        description="Branch code to filter by (e.g., '001')."
-    )
-    month_code: Optional[str] = Field(
-        default=None,
-        description="Exact Nepali calendar month code (e.g., '2080/03')."
-    )
-    from_month: Optional[str] = Field(
-        default=None,
-        description="Start of month range, inclusive (e.g., '2079/04')."
-    )
-    to_month: Optional[str] = Field(
-        default=None,
-        description="End of month range, inclusive (e.g., '2080/03')."
-    )
+    branch_code: Optional[str] = Field(default=None, description="Branch code (e.g. '001').")
+    month_code: Optional[str] = Field(default=None, description="Exact Nepali month (YYYY/MM).")
+    from_month: Optional[str] = Field(default=None, description="Start Nepali month (YYYY/MM).")
+    to_month: Optional[str] = Field(default=None, description="End Nepali month (YYYY/MM).")
 
 
 class MonthlyStockChangeInput(BaseDashboardInput):
     """Input schema for monthly stock change retrieval."""
-    branch_code: Optional[str] = Field(
-        default=None,
-        description="Branch code to filter by (e.g., '001')."
-    )
-    month_code: Optional[str] = Field(
-        default=None,
-        description="Exact Nepali calendar month code (e.g., '2080/03')."
-    )
-    from_month: Optional[str] = Field(
-        default=None,
-        description="Start of month range, inclusive (e.g., '2079/04')."
-    )
-    to_month: Optional[str] = Field(
-        default=None,
-        description="End of month range, inclusive (e.g., '2080/03')."
-    )
+    branch_code: Optional[str] = Field(default=None, description="Branch code (e.g. '001').")
+    month_code: Optional[str] = Field(default=None, description="Exact Nepali month (YYYY/MM).")
+    from_month: Optional[str] = Field(default=None, description="Start Nepali month (YYYY/MM).")
+    to_month: Optional[str] = Field(default=None, description="End Nepali month (YYYY/MM).")
 
 
 class YTDFlowInput(BaseDashboardInput):
     """Input schema for fiscal year-to-date flow retrieval."""
-    branch_code: Optional[str] = Field(
-        default=None,
-        description="Branch code to filter by (e.g., '001')."
-    )
-    month_code: Optional[str] = Field(
-        default=None,
-        description="Exact Nepali calendar month code (e.g., '2080/03')."
-    )
-    fiscal_year: Optional[str] = Field(
-        default=None,
-        description=(
-            "Nepali fiscal year to filter by (e.g., '2079'). "
-            "Fiscal year runs from month 04 (Shrawan) to month 03 (Ashad). "
-            "So fiscal year '2079' covers months 2079/04 through 2080/03."
-        )
-    )
+    branch_code: Optional[str] = Field(default=None, description="Branch code (e.g. '001').")
+    month_code: Optional[str] = Field(default=None, description="Exact Nepali month (YYYY/MM).")
+    fiscal_year: Optional[str] = Field(default=None, description="Nepali fiscal year (e.g. '2079').")
 
 
 class DailySnapshotInput(BaseDashboardInput):
     """Input schema for daily stock snapshot retrieval."""
-    branch_code: Optional[str] = Field(
-        default=None,
-        description="Branch code to filter by (e.g., '001')."
-    )
-    start_date: Optional[str] = Field(
-        default=None,
-        description="Start date in English/Gregorian calendar, inclusive (YYYY-MM-DD, e.g., '2023-06-21')."
-    )
-    end_date: Optional[str] = Field(
-        default=None,
-        description="End date in English/Gregorian calendar, inclusive (YYYY-MM-DD, e.g., '2023-06-25')."
-    )
+    branch_code: Optional[str] = Field(default=None, description="Branch code (e.g. '001').")
+    start_date: Optional[str] = Field(default=None, description="Start exact English date (YYYY-MM-DD).")
+    end_date: Optional[str] = Field(default=None, description="End exact English date (YYYY-MM-DD).")
 
     @field_validator("start_date", "end_date", mode="before")
     @classmethod
@@ -183,17 +122,7 @@ def get_monthly_flow_data(
     complete_only: bool = True,
 ) -> str:
     """
-    Retrieves MONTHLY FLOW metrics: total disbursement, total recovery, total NPL,
-    new member count, dropout member count, and profit/loss.
-
-    Flow data represents PERIOD TOTALS for each specific month.
-    You CAN safely SUM flow values across months for multi-month totals.
-
-    Use this for questions like:
-    - "How much was disbursed in 2080/01?"
-    - "Show me recovery trend for last 6 months"
-    - "Compare disbursement between branch 001 and 002"
-    - "Total NPL for the fiscal year"
+    Fetch monthly FLOW metrics (disburse, recovery, NPL, members, PnL). You can sum these across months.
     """
     service = DashboardDataService()
     try:
@@ -217,16 +146,7 @@ def get_monthly_stock_data(
     to_month: Optional[str] = None,
 ) -> str:
     """
-    Retrieves MONTHLY STOCK metrics: loan outstanding, collateral loan, and non-collateral loan.
-
-    Stock data represents POINT-IN-TIME BALANCES at the end of each month.
-    NEVER sum stock values across months. Use the latest month for 'current' queries.
-    You CAN sum stock values across branches for a given month.
-
-    Use this for questions like:
-    - "What is the current loan outstanding?"
-    - "What was collateral loan in 2079/10?"
-    - "Show me loan outstanding trend over the last year"
+    Fetch monthly STOCK metrics (loan outstanding, collateral, members). Do NOT sum across months. Use latest month for current.
     """
     service = DashboardDataService()
     try:
@@ -249,14 +169,7 @@ def get_monthly_stock_changes(
     to_month: Optional[str] = None,
 ) -> str:
     """
-    Retrieves MONTH-OVER-MONTH CHANGES in stock metrics.
-    Includes previous month values, absolute change, and percentage change
-    for loan outstanding, collateral loan, and non-collateral loan.
-
-    Use this for questions like:
-    - "How much did loan outstanding grow last month?"
-    - "Show me the growth rate of collateral loans over the year"
-    - "Which month had the biggest increase in non-collateral loans?"
+    Fetch MONTH-OVER-MONTH CHANGES in stock metrics (loans/members) to see growth or shrinkage.
     """
     service = DashboardDataService()
     try:
@@ -278,17 +191,7 @@ def get_ytd_flow_data(
     fiscal_year: Optional[str] = None,
 ) -> str:
     """
-    Retrieves FISCAL YEAR-TO-DATE cumulative flow totals.
-    Includes both individual month values AND running YTD sums for
-    disbursement, recovery, NPL, and profit/loss.
-
-    The Nepali fiscal year runs from month 04 (Shrawan) to month 03 (Ashad).
-    For example, fiscal year '2079' covers months 2079/04 through 2080/03.
-
-    Use this for questions like:
-    - "What is the YTD total disbursement?"
-    - "Total recovery so far this fiscal year?"
-    - "Show me cumulative profit/loss by month for FY 2079"
+    Fetch FISCAL YTD cumulative flow totals (from Shrawan/04 up to month_code).
     """
     service = DashboardDataService()
     try:
@@ -309,18 +212,7 @@ def get_daily_snapshot(
     end_date: Optional[str] = None,
 ) -> str:
     """
-    Retrieves DAILY STOCK snapshots from the count table: member counts (total, male, female),
-    deposit count, borrower count, employee counts (male, female, total), center count,
-    group count, and deposit amounts (saving, recurring, fixed).
-
-    All values are STOCK (point-in-time snapshots as of each date).
-    NEVER sum stock values across dates. Use the latest date for 'current' state.
-
-    Use this for questions like:
-    - "Show me member count trend from June 21 to June 25"
-    - "When did borrower count exceed 300?"
-    - "How many employees did we have on 2023-06-21?"
-    - "Compare male vs female members over the last week"
+    Fetch daily STOCK snapshots (counts and deposits). English dates only. Do NOT sum across dates.
     """
     service = DashboardDataService()
     try:
@@ -339,16 +231,7 @@ def get_current_snapshot(
     branch_code: Optional[str] = None,
 ) -> str:
     """
-    Retrieves the LATEST (most recent) daily snapshot per branch.
-    Returns current member counts, employee counts, deposit amounts, etc.
-
-    This is the fastest way to answer 'current state' questions.
-
-    Use this for questions like:
-    - "How many members do we have right now?"
-    - "What is the current saving deposit amount?"
-    - "Current total employee count across all branches?"
-    - "How many centers and groups do we have?"
+    Fetch the LATEST daily snapshot per branch. Best for answering 'current state' questions right now.
     """
     service = DashboardDataService()
     try:
@@ -365,14 +248,7 @@ def convert_calendar_date(
     english_date: Optional[str] = None
 ) -> str:
     """
-    Bidirectional tool to convert between Nepali and English calendars.
-    
-    CRITICAL: Daily snapshot tools require exact English (Gregorian) dates (YYYY-MM-DD).
-    If the user asks for daily data using a Nepali month or date, you MUST use this tool FIRST to translate it.
-    
-    - Pass `nepali_month` (e.g. '2082/02') to get the English start and end dates for that month.
-    - Pass `nepali_date` (e.g. '2082/02/15') to get the exact English date.
-    - Pass `english_date` (e.g. '2023-06-21') to get the exact Nepali date.
+    Translate Nepali dates (YYYY/MM) to English (YYYY-MM-DD). Use BEFORE calling daily tools if user provides a Nepali date.
     """
     service = DashboardDataService()
     try:
@@ -391,17 +267,7 @@ def get_data_coverage(
     branch_code: Optional[str] = None,
 ) -> str:
     """
-    Retrieves metadata about available data coverage: what date ranges and month ranges
-    exist for each branch, and how many data points are available.
-
-    ALWAYS call this tool FIRST if you are unsure what data is available,
-    what branches exist, or what time periods are covered.
-
-    Use this for questions like:
-    - "What data do we have?"
-    - "What branches are in the system?"
-    - "What is the date range of available data?"
-    - "How many months of data do we have for branch 001?"
+    Fetch metadata about available date ranges and branch coverage. Use if data is missing or you want to know what exists.
     """
     service = DashboardDataService()
     try:
