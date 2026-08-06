@@ -47,7 +47,7 @@ for msg in st.session_state.chat_history:
                 
     elif isinstance(msg, dict) and msg.get("type") == "chart":
         fig = pio.from_json(msg["json"])
-        st.plotly_chart(fig, use_container_width=True)
+        st.plotly_chart(fig, width='stretch')
 
 # Handle New User Input
 if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
@@ -109,7 +109,7 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
                     
                     # Render it immediately
                     fig = pio.from_json(chart_json)
-                    st.plotly_chart(fig, use_container_width=True)
+                    st.plotly_chart(fig, width='stretch')
             except Exception as e:
                 st.error(f"Failed to load chart from Redis: {e}")
                             
