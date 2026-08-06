@@ -122,7 +122,9 @@ def get_monthly_flow_data(
     complete_only: bool = True,
 ) -> str:
     """
-    Fetch monthly FLOW metrics (disburse, recovery, NPL, members, PnL). You can sum these across months.
+    Fetch monthly FLOW metrics.
+    Returns: total disbursement, total recovery, total NPL, new member count, dropout member count, profit/loss.
+    When to use: For PERIOD TOTALS of these specific metrics during a month. You CAN sum these across months.
     """
     service = DashboardDataService()
     try:
@@ -146,7 +148,9 @@ def get_monthly_stock_data(
     to_month: Optional[str] = None,
 ) -> str:
     """
-    Fetch monthly STOCK metrics (loan outstanding, collateral, members). Do NOT sum across months. Use latest month for current.
+    Fetch monthly STOCK metrics.
+    Returns: loan outstanding, collateral loan, non-collateral loan.
+    When to use: For POINT-IN-TIME BALANCES of loans at the end of a month. Do NOT sum across months. Use latest month for current.
     """
     service = DashboardDataService()
     try:
@@ -169,7 +173,8 @@ def get_monthly_stock_changes(
     to_month: Optional[str] = None,
 ) -> str:
     """
-    Fetch MONTH-OVER-MONTH CHANGES in stock metrics (loans/members) to see growth or shrinkage.
+    Fetch MONTH-OVER-MONTH CHANGES in stock metrics.
+    Returns: absolute and percentage growth/shrinkage for loan outstanding, collateral loan, non-collateral loan.
     """
     service = DashboardDataService()
     try:
@@ -191,7 +196,8 @@ def get_ytd_flow_data(
     fiscal_year: Optional[str] = None,
 ) -> str:
     """
-    Fetch FISCAL YTD cumulative flow totals (from Shrawan/04 up to month_code).
+    Fetch FISCAL YTD cumulative flow totals.
+    Returns: YTD sums for disbursement, recovery, NPL, and profit/loss (from Shrawan/04 up to month_code).
     """
     service = DashboardDataService()
     try:
@@ -212,7 +218,9 @@ def get_daily_snapshot(
     end_date: Optional[str] = None,
 ) -> str:
     """
-    Fetch daily STOCK snapshots (counts and deposits). English dates only. Do NOT sum across dates.
+    Fetch daily STOCK snapshots.
+    Returns: member counts (total/male/female), borrower count, employee counts, center/group counts, and DEPOSIT amounts (saving, recurring, fixed).
+    When to use: For exact daily numbers or DEPOSIT data. Requires English dates (YYYY-MM-DD). Do NOT sum across dates.
     """
     service = DashboardDataService()
     try:
@@ -231,7 +239,9 @@ def get_current_snapshot(
     branch_code: Optional[str] = None,
 ) -> str:
     """
-    Fetch the LATEST daily snapshot per branch. Best for answering 'current state' questions right now.
+    Fetch the LATEST daily snapshot per branch.
+    Returns: current member counts, employee counts, and DEPOSIT amounts (saving, recurring, fixed).
+    When to use: Best for answering 'current state' questions right now without needing a date.
     """
     service = DashboardDataService()
     try:
