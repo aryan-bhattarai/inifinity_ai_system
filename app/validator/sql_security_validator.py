@@ -26,33 +26,48 @@ class SQLSecurityValidator:
         """
         try:
             # 1. Parse SQL into an AST
-            # We assume the LLM outputs standard/generic SQL or SQLite/MySQL dialect.
-            # Using read="" tells sqlglot to do its best generic parse.
-            parsed = sqlglot.parse_one(raw_sql, read="")
+            # Parse with target dialect first (since the LLM might output T-SQL syntax like TOP 20)
+            try:
+                parsed = sqlglot.parse_one(raw_sql, read=self.target_dialect)
+            except Exception:
+                # Fallback to generic parsing if target dialect parsing fails
+                parsed = sqlglot.parse_one(raw_sql, read="")
             
-            # 2. Strict Operation Lock (Must be a SELECT statement)
-            if not isinstance(parsed, exp.Select):
+            # 2. Strict Operation Lock (Must be a SELECT or UNION statement)
+            if not isinstance(parsed, (exp.Select, exp.Union)):
                 logger.error("Non-SELECT statement rejected by validator", metadata={"sql": raw_sql})
-                raise ValueError("SECURITY VIOLATION: Only SELECT statements are permitted.")
+                raise ValueError("SECURITY VIOLATION: Only SELECT or UNION statements are permitted.")
 
             # 3. Data Cap Enforcement (Force LIMIT)
             # Find existing limit if any
             existing_limit = parsed.args.get("limit")
             
+            def apply_limit(ast_node, limit_val):
+                """Helper to apply limit securely, handling T-SQL UNION + ORDER BY quirks."""
+                if isinstance(ast_node, exp.Union):
+                    # In sqlglot, ORDER BY on a UNION is attached to the right-most SELECT
+                    order = ast_node.expression.args.get("order")
+                    if order:
+                        order.pop() # Detach from inner SELECT
+                        ast_node = ast_node.limit(limit_val) # Wraps UNION in a subquery
+                        ast_node.set("order", order) # Attach to outer query
+                        return ast_node
+                return ast_node.limit(limit_val)
+            
             if existing_limit is None:
                 logger.info(f"No LIMIT found. Injecting LIMIT {self.max_list_limit}")
-                parsed = parsed.limit(self.max_list_limit)
+                parsed = apply_limit(parsed, self.max_list_limit)
             else:
                 # Check if they requested a limit larger than our cap
                 try:
                     requested_limit = int(existing_limit.expression.this)
                     if requested_limit > self.max_list_limit:
                         logger.info(f"LLM requested LIMIT {requested_limit}. Overriding to max LIMIT {self.max_list_limit}")
-                        parsed = parsed.limit(self.max_list_limit)
+                        parsed = apply_limit(parsed, self.max_list_limit)
                 except Exception:
                     # If we can't parse the integer for some reason, forcefully overwrite it
                     logger.info(f"Could not parse requested limit. Overriding to max LIMIT {self.max_list_limit}")
-                    parsed = parsed.limit(self.max_list_limit)
+                    parsed = apply_limit(parsed, self.max_list_limit)
 
             # 4. Transpile to configured enterprise dialect (e.g. tsql for SQL Server)
             final_sql = parsed.sql(dialect=self.target_dialect)
