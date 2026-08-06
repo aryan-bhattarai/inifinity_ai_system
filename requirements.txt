@@ -16,4 +16,4 @@ redis
 sqlglot
 sqlalchemy
 sqlparse
-tiktoken
+tiktokenplotly
