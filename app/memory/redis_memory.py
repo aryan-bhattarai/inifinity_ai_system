@@ -58,13 +58,24 @@ class RedisShortTermMemory(ShortTermMemory):
             else:
                 pruned_messages = messages
 
+            # TOKEN OPTIMIZATION: Filter out massive JSON Tool payloads from memory!
+            # We only want to remember the user's question and our final natural language answer.
+            # Keeping the raw database JSON from past turns will instantly blow up the Groq 6000 TPM limit.
+            filtered_messages = []
+            for m in pruned_messages:
+                if isinstance(m, HumanMessage):
+                    filtered_messages.append(m)
+                elif isinstance(m, AIMessage) and not getattr(m, "tool_calls", None):
+                    filtered_messages.append(m)
+                # ToolMessages and AIMessages-with-tool-calls are intentionally dropped.
+
             # Serialize to LangChain standard dict format
-            dict_messages = [message_to_dict(m) for m in pruned_messages]
+            dict_messages = [message_to_dict(m) for m in filtered_messages]
             
             key = self._get_key(thread_id)
             self.client.set(key, json.dumps(dict_messages), ex=self.ttl)
             
-            self.logger.info(f"Saved pruned memory to Redis", metadata={"thread_id": thread_id, "messages_retained": len(pruned_messages)})
+            self.logger.info(f"Saved pruned memory to Redis", metadata={"thread_id": thread_id, "messages_retained": len(filtered_messages)})
         except Exception as e:
             self.logger.error(f"Failed to save memory for {thread_id}", metadata={"error": str(e)})
 
