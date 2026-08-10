@@ -1,0 +1,42 @@
+syntax = "proto3";
+
+package analytics_guard;
+
+service AnalyticsGuard {
+	rpc ScanInput(InputRequest)
+		returns (GuardResponse);
+
+	rpc ScanOutput(OutputRequest)
+		returns (GuardResponse);
+
+	rpc Health(HealthRequest)
+		returns (HealthResponse);
+}
+
+message InputRequest {
+	string user_query = 1;
+	string context = 2;
+	string request_id = 3;
+}
+
+message OutputRequest {
+	string user_query = 1;
+	string model_output = 2;
+	string context = 3;
+	string request_id = 4;
+}
+
+message GuardResponse {
+	bool allowed = 1;
+	string sanitized_text = 2;
+	string reason = 3;
+	map<string, bool> scanner_results = 4;
+	map<string, double> risk_scores = 5;
+}
+
+message HealthRequest {}
+
+message HealthResponse {
+	bool healthy = 1;
+	string version = 2;
+}
