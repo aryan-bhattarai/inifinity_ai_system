@@ -16,4 +16,7 @@ redis
 sqlglot
 sqlalchemy
 sqlparse
-tiktokenplotly
+tiktoken
+grpcio
+grpcio-tools
+plotly

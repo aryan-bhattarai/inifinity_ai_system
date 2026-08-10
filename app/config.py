@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     LANGSCHAIN_API_KEY: str = ""
     LANGCHAIN_PROJECT: str = "production-api"
 
+    # Security Services
+    LLM_GUARD_GRPC_URL: str = "localhost:50051"
+
     # Application environment settings
     APP_ENV: str = "development"
     LOG_LEVEL: str = "INFO"

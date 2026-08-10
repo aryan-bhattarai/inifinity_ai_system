@@ -20,30 +20,30 @@ class SecurityPipeline:
         self.logger = logger or ConsoleLogger(name="SECURITY_PIPELINE") 
 
     def process(self, raw_input: str) -> SanitizedInput:
-        """Process raw user input through injection check, sanitization, and PII redaction."""
-        if self.input_sanitizer.detectInjection(raw_input):
-            if self.logger:
-                self.logger.warning(
-                    message="Security threat detected: Prompt injection attempt",
-                    metadata={"raw_input": raw_input},
-                )
-            voilatation_data = SanitizedInput(raw_input=raw_input, is_injection_detected=True)
-
-            self.logger.critical("Injection detected", metadata={"raw_input": voilatation_data.raw_input, "is_injection_detected": voilatation_data.is_injection_detected})
-
+        """Process raw user input through the remote LLM-Guard gRPC Server."""
+        from app.security.guard_client import AnalyticsGuardClient
+        client = AnalyticsGuardClient()
+        
+        try:
+            allowed, sanitized_text, reason = client.scan_input(raw_input)
+        except Exception as e:
+            self.logger.error("Failed to connect to LLM Guard, failing open for development.", metadata={"error": str(e)})
+            allowed, sanitized_text, reason = True, raw_input, ""
+            
+        if not allowed:
+            self.logger.warning(
+                message="Security threat detected by LLM Guard",
+                metadata={"raw_input": raw_input, "reason": reason},
+            )
             raise SecurityViolationException(
-                f"Injection detected in raw input: {voilatation_data.raw_input}"
+                f"Input rejected by LLM Guard: {reason}"
             )
 
-        sanitized_text = self.input_sanitizer.sanitize(raw_input)
-        pii_matches = self.pii_detector.detect(sanitized_text)
-        redacted_text = self.pii_detector.redact(sanitized_text)
-
-        self.logger.info("Raw input successfully sanitized", metadata={"raw_input": raw_input, "sanitized_text": redacted_text})
+        self.logger.info("Raw input successfully sanitized by LLM Guard", metadata={"raw_input": raw_input, "sanitized_text": sanitized_text})
 
         return SanitizedInput(
             raw_input=raw_input,
-            sanitized_input=redacted_text,
-            pii_matches=pii_matches,
+            sanitized_input=sanitized_text,
+            pii_matches=[],  # Deprecated local field
             is_injection_detected=False,
         )

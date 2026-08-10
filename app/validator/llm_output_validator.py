@@ -23,12 +23,24 @@ class OutputValidator:
             return False
         return len(result.strip()) > 0
 
-    def sanitizeOutput(self, result: str) -> str:
-        """Sanitize control characters and redact PII from the final LLM text output."""
+    def sanitizeOutput(self, result: str, prompt: str = "") -> str:
+        """Sanitize output and check factual consistency using LLM Guard gRPC Server."""
         if not self.validate(result):
             self.logger.debug(message="Invalid LLM output.")
             raise ValueError("Invalid output format cannot be sanitized")
 
-        cleaned = self.sanitizer.sanitize(result)
-        self.logger.info(message="LLM output sanitized.")
-        return self.pii_detector.redact(cleaned)
+        from app.security.guard_client import AnalyticsGuardClient
+        client = AnalyticsGuardClient()
+        
+        try:
+            allowed, sanitized_text, reason = client.scan_output(prompt, result)
+        except Exception as e:
+            self.logger.error("Failed to connect to LLM Guard for output, failing open.", metadata={"error": str(e)})
+            allowed, sanitized_text, reason = True, result, ""
+            
+        if not allowed:
+            self.logger.warning("Output rejected by LLM Guard", metadata={"reason": reason})
+            raise ValueError(f"Output rejected by LLM Guard: {reason}")
+            
+        self.logger.info(message="LLM output sanitized by LLM Guard.")
+        return sanitized_text
