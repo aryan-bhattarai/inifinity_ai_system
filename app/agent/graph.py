@@ -13,6 +13,7 @@ from app.agent.nodes import (
     long_term_memory_node,
     output_sanitization_node,
     graceful_fallback_node,
+    security_fallback_node,
     load_memory_node,
     save_memory_node
 )
@@ -65,6 +66,7 @@ def build_graph() -> StateGraph:
     workflow.add_node("long_term_memory_node", long_term_memory_node)
     workflow.add_node("output_sanitization_node", output_sanitization_node)
     workflow.add_node("graceful_fallback_node", graceful_fallback_node)
+    workflow.add_node("security_fallback_node", security_fallback_node)
     workflow.add_node("load_memory_node", load_memory_node)
     workflow.add_node("save_memory_node", save_memory_node)
     
@@ -72,7 +74,11 @@ def build_graph() -> StateGraph:
     workflow.set_entry_point("load_memory_node")
     
     workflow.add_edge("load_memory_node", "security_node")
-    workflow.add_edge("security_node", "semantic_cache_node")
+    
+    def check_security(state: AgentState) -> Literal["security_fallback_node", "semantic_cache_node"]:
+        return "security_fallback_node" if state.get("security_violation") else "semantic_cache_node"
+        
+    workflow.add_conditional_edges("security_node", check_security)
     workflow.add_edge("semantic_cache_node", "llm_reasoner_node")
     
     # Conditional routing out of LLM Reasoner
@@ -91,11 +97,16 @@ def build_graph() -> StateGraph:
     workflow.add_edge("tool_execution_node", "analytics_node")
     workflow.add_edge("analytics_node", "graphing_node")
     workflow.add_edge("graphing_node", "long_term_memory_node")
-    workflow.add_edge("long_term_memory_node", "llm_reasoner_node") # Loop back to LLM to digest the fetched API data
+    # Loop back to LLM to digest the fetched API data
+    workflow.add_edge("long_term_memory_node", "llm_reasoner_node") 
+    
+    def check_output_security(state: AgentState) -> Literal["security_fallback_node", "save_memory_node"]:
+        return "security_fallback_node" if state.get("security_violation") else "save_memory_node"
     
     # Exit points
-    workflow.add_edge("output_sanitization_node", "save_memory_node")
+    workflow.add_conditional_edges("output_sanitization_node", check_output_security)
     workflow.add_edge("graceful_fallback_node", "save_memory_node")
+    workflow.add_edge("security_fallback_node", "save_memory_node")
     workflow.add_edge("save_memory_node", END)
     
     return workflow.compile()

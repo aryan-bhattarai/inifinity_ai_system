@@ -11,6 +11,35 @@ from app.llm.service import LLMService
 security_pipeline = SecurityPipeline()
 output_validator = OutputValidator()
 
+def before_agent(func: Callable) -> Callable:
+    """Decorator to sanitize the initial user input at the start of the graph."""
+    @wraps(func)
+    def wrapper(state: dict, *args, **kwargs) -> Any:
+        user_input = state.get("user_input")
+        if user_input:
+            result = security_pipeline.process(user_input)
+            state["user_input"] = result.sanitized_input
+        return func(state, *args, **kwargs)
+    return wrapper
+
+def after_agent(func: Callable) -> Callable:
+    """Decorator to validate and sanitize the final output at the end of the graph."""
+    @wraps(func)
+    def wrapper(state: dict, *args, **kwargs) -> Any:
+        messages = state.get("messages", [])
+        original_prompt = state.get("user_input", "")
+        
+        if messages:
+            last_msg = messages[-1]
+            # Ensure it's a text response and not a tool call (though it shouldn't be at this stage)
+            if not getattr(last_msg, "tool_calls", None) and hasattr(last_msg, "content") and isinstance(last_msg.content, str) and last_msg.content:
+                clean_text = output_validator.sanitizeOutput(last_msg.content, prompt=original_prompt)
+                last_msg.content = clean_text
+                
+        # Run the actual node (e.g. save_memory_node) so it saves the sanitized response
+        return func(state, *args, **kwargs)
+    return wrapper
+
 def before_model(func: Callable) -> Callable:
     """Decorator to sanitize input and redact PII before the model node runs."""
     @wraps(func)

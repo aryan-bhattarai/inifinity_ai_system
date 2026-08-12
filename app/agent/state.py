@@ -26,5 +26,8 @@ class AgentState(TypedDict):
     # The final sanitized output string ready for the user
     final_output: str
     
+    # Set if LLM Guard detects an injection or BanCode
+    security_violation: str
+    
     # Optional context or compressed data from API responses
     context: str

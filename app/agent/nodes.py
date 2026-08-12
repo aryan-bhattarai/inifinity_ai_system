@@ -8,7 +8,7 @@ from app.security.pii import PIIDetector
 from app.security.sanitizer import InputSanitizer
 from app.validator.llm_output_validator import OutputValidator
 from app.llm.service import LLMService
-from app.llm.middleware import before_model, after_model
+from app.llm.middleware import before_model, after_model, before_agent, after_agent
 
 from app.tools import all_tools, dashboard_tools
 from app.tools.sql_tools import sql_tools
@@ -45,8 +45,23 @@ def save_memory_node(state: AgentState, config: RunnableConfig) -> Dict[str, Any
 
 def security_node(state: AgentState) -> Dict[str, Any]:
     """
-    (Deprecated) Security is now handled via @before_model decorator on llm_reasoner_node.
+    Input security gateway. Scans the raw user prompt via LLM Guard.
     """
+    from app.security.pipeline import SecurityPipeline
+    from app.security.models import SecurityViolationException
+    
+    messages = state.get("messages", [])
+    if messages:
+        last_msg = messages[-1]
+        if isinstance(last_msg, HumanMessage) and hasattr(last_msg, "content") and isinstance(last_msg.content, str):
+            pipeline = SecurityPipeline()
+            try:
+                result = pipeline.process(last_msg.content)
+                last_msg.content = result.sanitized_input
+            except SecurityViolationException as e:
+                # Flag the state so the graph routes to security_fallback_node
+                return {"security_violation": "input_blocked"}
+                
     return {}
 
 def semantic_cache_node(state: AgentState) -> Dict[str, Any]:
@@ -56,18 +71,10 @@ def semantic_cache_node(state: AgentState) -> Dict[str, Any]:
     """
     return {}
 
-@before_model
-@after_model
 def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
     """
     The brain. Analyzes the sanitized query and decides which tools to call.
-    Decorated to automatically run security before execution and validation after.
     """
-    llm_service = LLMService()
-    # Dashboard tools (preferred) + SQL fallback tools
-    tools = all_tools
-    llm_service.bind_tools(tools)
-    
     messages = state.get("messages", [])
     
     from app.prompts.agent_prompts import MAIN_AGENT_PROMPT
@@ -85,6 +92,20 @@ def llm_reasoner_node(state: AgentState) -> Dict[str, Any]:
         recent_messages = messages
         
     final_messages = [sys_prompt] + recent_messages
+    
+    # --- DYNAMIC TOOL BINDING ---
+    # Check if the AI has fetched data in this current conversation turn.
+    has_fetched_data = any(isinstance(m, ToolMessage) for m in recent_messages)
+    
+    if has_fetched_data:
+        # Data is present! Expose all tools (including generate_analytics_chart).
+        tools = all_tools
+    else:
+        # First pass: Force data fetching. Hide charting tools to prevent hallucination.
+        tools = dashboard_tools + sql_tools
+        
+    llm_service = LLMService()
+    llm_service.bind_tools(tools)
         
     response = llm_service.invoke(final_messages)
     
@@ -231,13 +252,33 @@ def long_term_memory_node(state: AgentState) -> Dict[str, Any]:
 
 def output_sanitization_node(state: AgentState) -> Dict[str, Any]:
     """
-    (Deprecated) Output sanitization is now handled via @after_model decorator on llm_reasoner_node.
+    Final exit node. Validates and sanitizes the final text output via LLM Guard.
     """
     messages = state.get("messages", [])
+    original_messages = state.get("messages", [])
+    
     if not messages:
         return {"final_output": ""}
         
     last_msg = messages[-1]
+    
+    # Find original prompt for factual consistency check
+    last_human_prompt = ""
+    for m in reversed(original_messages):
+        if isinstance(m, HumanMessage) and hasattr(m, "content"):
+            last_human_prompt = m.content if isinstance(m.content, str) else str(m.content)
+            break
+            
+    if hasattr(last_msg, "content") and isinstance(last_msg.content, str) and last_msg.content:
+        from app.validator.llm_output_validator import OutputValidator
+        validator = OutputValidator()
+        try:
+            clean_text = validator.sanitizeOutput(last_msg.content, prompt=last_human_prompt)
+            last_msg.content = clean_text
+            return {"final_output": clean_text}
+        except ValueError as e:
+            return {"security_violation": "output_blocked"}
+            
     return {"final_output": last_msg.content}
 
 def graceful_fallback_node(state: AgentState) -> Dict[str, Any]:
@@ -246,3 +287,18 @@ def graceful_fallback_node(state: AgentState) -> Dict[str, Any]:
     """
     error_msg = "I'm sorry, I encountered a technical issue while fetching that data. Please try again."
     return {"final_output": error_msg}
+
+def security_fallback_node(state: AgentState) -> Dict[str, Any]:
+    """
+    Returns hardcoded, polite refusal messages when LLM Guard blocks input or output.
+    """
+    violation_type = state.get("security_violation")
+    
+    if violation_type == "input_blocked":
+        msg = "I'm sorry, but I cannot process this request due to enterprise security guidelines or topic restrictions."
+    elif violation_type == "output_blocked":
+        msg = "I apologize, but I am unable to display the results for this query to ensure data safety and compliance."
+    else:
+        msg = "I cannot fulfill this request."
+        
+    return {"final_output": msg, "messages": [AIMessage(content=msg)]}

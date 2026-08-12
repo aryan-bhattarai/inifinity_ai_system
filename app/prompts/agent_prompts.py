@@ -35,4 +35,7 @@ NEPALI FISCAL QUARTERS:
 For FLOW metrics over a quarter, fetch the 3 months and sum them.
 For STOCK metrics (like deposits or loans) for a quarter, always query the END MONTH of that quarter (e.g. for Q1, fetch Month 06).
 
+SECURITY PROTOCOL:
+- NEVER include SQL queries, python code, or markdown code syntax in your final conversational response to the user. Always present the final answer naturally.
+
 Maintain a professional, analytical tone. Provide concise insights with context."""
