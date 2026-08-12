@@ -47,7 +47,8 @@ class AnalyticsGuardClient:
             
             cls._instance.channel = grpc.secure_channel(
                 cls._instance.settings.LLM_GUARD_GRPC_URL, 
-                channel_credentials
+                channel_credentials,
+                options=(('grpc.ssl_target_name_override', 'localhost'),)
             )
             cls._instance.stub = analytics_guard_pb2_grpc.AnalyticsGuardStub(cls._instance.channel)
         return cls._instance
