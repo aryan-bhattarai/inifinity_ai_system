@@ -28,7 +28,27 @@ class AnalyticsGuardClient:
             cls._instance = super(AnalyticsGuardClient, cls).__new__(cls)
             cls._instance.logger = ConsoleLogger(name="AnalyticsGuardClient")
             cls._instance.settings = get_settings()
-            cls._instance.channel = grpc.insecure_channel(cls._instance.settings.LLM_GUARD_GRPC_URL)
+            
+            # Load the self-signed server certificate (placeholder path)
+            try:
+                with open("server.crt", "rb") as f:
+                    root_cert = f.read()
+            except FileNotFoundError:
+                cls._instance.logger.warning("server.crt not found! gRPC connection will fail. Please place the generated certificate here.")
+                root_cert = b""
+                
+            ssl_credentials = grpc.ssl_channel_credentials(root_certificates=root_cert)
+            
+            # Match the token expected by AuthInterceptor on the server
+            token = "blah blah"
+            token_credentials = grpc.access_token_call_credentials(token)
+            
+            channel_credentials = grpc.composite_channel_credentials(ssl_credentials, token_credentials)
+            
+            cls._instance.channel = grpc.secure_channel(
+                cls._instance.settings.LLM_GUARD_GRPC_URL, 
+                channel_credentials
+            )
             cls._instance.stub = analytics_guard_pb2_grpc.AnalyticsGuardStub(cls._instance.channel)
         return cls._instance
         
