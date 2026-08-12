@@ -30,6 +30,23 @@ class AuthInterceptor(grpc.ServerInterceptor):
 
 
 
+class AuthInterceptor(grpc.ServerInterceptor):
+    def __init__(self, expected_token: str):
+        self.expected_token = expected_token
+
+    def intercept_service(self, continuation, handler_call_details):
+        metadata_dict = dict(handler_call_details.invocation_metadata)
+        auth_header = metadata_dict.get("authorization", "")
+
+        if not auth_header.startswith("Bearer ") or auth_header.split(" ")[1] != self.expected_token:
+            def reject(request, context):
+                context.abort(grpc.StatusCode.UNAUTHENTICATED, "Invalid or missing token")
+            return grpc.unary_unary_rpc_method_handler(reject)
+
+        return continuation(handler_call_details)
+
+
+
 class AnalyticsGuardService(analytics_guard_pb2_grpc.AnalyticsGuardServicer):
     def __init__(self):
         self.input_pipeline = InputPipeline()
@@ -94,6 +111,7 @@ def serve():
 
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=10),
+
         interceptors=(AuthInterceptor(expected_token=LLM_GUARD_GRPC_TOKEN),)
     )
 
