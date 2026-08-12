@@ -7,6 +7,23 @@ from guard.input_pipeline import InputPipeline
 from guard.output_pipeline import OutputPipeline
 
 
+class AuthInterceptor(grpc.ServerInterceptor):
+    def __init__(self, expected_token: str):
+        self.expected_token = expected_token
+
+    def intercept_service(self, continuation, handler_call_details):
+        metadata_dict = dict(handler_call_details.invocation_metadata)
+        auth_header = metadata_dict.get("authorization", "")
+
+        if not auth_header.startswith("Bearer ") or auth_header.split(" ")[1] != self.expected_token:
+            def reject(request, context):
+                context.abort(grpc.StatusCode.UNAUTHENTICATED, "Invalid or missing token")
+            return grpc.unary_unary_rpc_method_handler(reject)
+
+        return continuation(handler_call_details)
+
+
+
 class AnalyticsGuardService(analytics_guard_pb2_grpc.AnalyticsGuardServicer):
     def __init__(self):
         self.input_pipeline = InputPipeline()
@@ -62,14 +79,24 @@ class AnalyticsGuardService(analytics_guard_pb2_grpc.AnalyticsGuardServicer):
 
 
 def serve():
-    server = grpc.server(futures.ThreadPoolExecutor(max_workers=10))
+    with open("server.key", "rb") as f:
+       private_key = f.read() 
+    with open("server.crt", "rb") as f:
+       certification_chain = f.read() 
+
+    server_credentials = grpc.ssl_server_credentials(((private_key, certification_chain),))
+
+    server = grpc.server(
+        futures.ThreadPoolExecutor(max_workers=10),
+        interceptors=(AuthInterceptor(expected_token="blah blah"),)
+    )
 
     analytics_guard_pb2_grpc.add_AnalyticsGuardServicer_to_server(
         AnalyticsGuardService(),
         server,
     )
 
-    server.add_insecure_port("[::]:50051")
+    server.add_secure_port("[::]:50051", server_credentials)
 
     server.start()
 
