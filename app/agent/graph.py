@@ -15,16 +15,17 @@ from app.agent.nodes import (
     graceful_fallback_node,
     security_fallback_node,
     load_memory_node,
-    save_memory_node
+    save_memory_node,
+    presenter_node
 )
 
 MAX_RETRIES = 3
 
-def should_continue_from_llm(state: AgentState) -> Literal["tool_validator_node", "output_sanitization_node"]:
+def should_continue_from_llm(state: AgentState) -> Literal["tool_validator_node", "presenter_node"]:
     """Edge logic: Check if LLM requested a tool call or finished its response."""
     messages = state.get("messages", [])
     if not messages:
-        return "output_sanitization_node"
+        return "presenter_node"
         
     last_msg = messages[-1]
     # If the LLM generated tool calls, route to the validator
@@ -32,7 +33,7 @@ def should_continue_from_llm(state: AgentState) -> Literal["tool_validator_node"
         return "tool_validator_node"
         
     # Otherwise, it gave a final answer
-    return "output_sanitization_node"
+    return "presenter_node"
 
 def should_execute_tools(state: AgentState) -> Literal["tool_execution_node", "graceful_fallback_node", "llm_reasoner_node"]:
     """Edge logic: Check if tools passed validation or if we need to retry."""
@@ -64,6 +65,7 @@ def build_graph() -> StateGraph:
     workflow.add_node("analytics_node", analytics_node)
     workflow.add_node("graphing_node", graphing_node)
     workflow.add_node("long_term_memory_node", long_term_memory_node)
+    workflow.add_node("presenter_node", presenter_node)
     workflow.add_node("output_sanitization_node", output_sanitization_node)
     workflow.add_node("graceful_fallback_node", graceful_fallback_node)
     workflow.add_node("security_fallback_node", security_fallback_node)
@@ -99,6 +101,8 @@ def build_graph() -> StateGraph:
     workflow.add_edge("graphing_node", "long_term_memory_node")
     # Loop back to LLM to digest the fetched API data
     workflow.add_edge("long_term_memory_node", "llm_reasoner_node") 
+    
+    workflow.add_edge("presenter_node", "output_sanitization_node") 
     
     def check_output_security(state: AgentState) -> Literal["security_fallback_node", "save_memory_node"]:
         return "security_fallback_node" if state.get("security_violation") else "save_memory_node"

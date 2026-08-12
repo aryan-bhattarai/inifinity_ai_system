@@ -21,6 +21,11 @@ class Settings(BaseSettings):
     SECONDARY_LLM_MODEL: str = "gemini-1.5-pro"
     SECONDARY_LLM_API_KEY: str = ""
     SECONDARY_LLM_ENDPOINT: Optional[str] = None
+    
+    # Presenter LLM configuration
+    PRESENTER_LLM_PROVIDER: str = "openai"
+    PRESENTER_LLM_MODEL: str = "gpt-4o-mini"
+    PRESENTER_LLM_API_KEY: str = ""
 
 
     # Telemetry and observability configuration
