@@ -11,6 +11,7 @@ class LLMFactory:
         api_key: str,
         endpoint: Optional[str] = None,
         temperature: float = 0.0,
+        streaming: bool = False,
     ) -> BaseChatModel:
         provider = provider.lower()
 
@@ -20,6 +21,7 @@ class LLMFactory:
                 api_key=api_key,
                 model_name=model_name,
                 temperature=temperature,
+                streaming=streaming,
             )
 
         elif provider == "openai":
@@ -29,6 +31,7 @@ class LLMFactory:
                 model=model_name,
                 temperature=temperature,
                 base_url=endpoint,
+                streaming=streaming,
             )
 
         elif provider == "gemini":
@@ -37,6 +40,7 @@ class LLMFactory:
                 api_key=api_key,
                 model=model_name,
                 temperature=temperature,
+                streaming=streaming,
             )
 
         elif provider == "self_hosted":
@@ -56,6 +60,7 @@ class LLMFactory:
                 model=model_name,
                 temperature=temperature,
                 base_url=clean_endpoint,
+                streaming=streaming,
             )
 
         else:

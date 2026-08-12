@@ -250,7 +250,7 @@ def long_term_memory_node(state: AgentState) -> Dict[str, Any]:
     """
     return {}
 
-def presenter_node(state: AgentState) -> Dict[str, Any]:
+def presenter_node(state: AgentState, config: RunnableConfig) -> Dict[str, Any]:
     """
     Takes the final raw analysis and rewrites it into a crisp, professional summary.
     """
@@ -278,6 +278,7 @@ def presenter_node(state: AgentState) -> Dict[str, Any]:
                 provider=settings.PRESENTER_LLM_PROVIDER,
                 model_name=settings.PRESENTER_LLM_MODEL,
                 api_key=settings.PRESENTER_LLM_API_KEY,
+                streaming=True,
             )
             
             from app.prompts.agent_prompts import PRESENTER_AGENT_PROMPT
@@ -291,7 +292,12 @@ def presenter_node(state: AgentState) -> Dict[str, Any]:
             
             final_messages.append(HumanMessage(content=f"Raw Analysis to summarize:\n{last_msg.content}"))
             
-            response = presenter_client.invoke(final_messages)
+            invoke_config = config.copy()
+            cb = config.get("configurable", {}).get("presenter_callback")
+            if cb:
+                invoke_config["callbacks"] = [cb]
+                
+            response = presenter_client.invoke(final_messages, config=invoke_config)
             last_msg.content = response.content
             
         except Exception as e:

@@ -8,7 +8,21 @@ from dotenv import load_dotenv
 load_dotenv()
 
 from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
+from langchain_core.callbacks import BaseCallbackHandler
 from app.agent.graph import build_graph
+
+class StreamlitTokenHandler(BaseCallbackHandler):
+    def __init__(self, placeholder):
+        self.placeholder = placeholder
+        self.text = ""
+
+    def on_llm_new_token(self, token: str, **kwargs) -> None:
+        self.text += token
+        self.placeholder.markdown(self.text + "▌")
+        
+    def on_llm_end(self, response, **kwargs) -> None:
+        self.placeholder.markdown(self.text)
+
 
 st.set_page_config(page_title="INFINITY AI", page_icon="🚀", layout="wide")
 st.title("🚀 INFINITY AI - Enterprise Orchestrator")
@@ -57,12 +71,25 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
         
     st.session_state.chat_history.append(HumanMessage(content=prompt))
     
+    # Placeholder for streaming the final response
+    with st.chat_message("assistant"):
+        stream_placeholder = st.empty()
+        stream_handler = StreamlitTokenHandler(stream_placeholder)
+        
     # Execute Graph
     with st.spinner("Analyzing data and generating SQL..."):
         try:
-            # We pass a thread_id in the config for Redis Memory
-            config = {"configurable": {"thread_id": "streamlit_user"}}
+            config = {
+                "configurable": {
+                    "thread_id": "streamlit_user",
+                    "presenter_callback": stream_handler
+                }
+            }
             final_state = st.session_state.graph_app.invoke({"user_input": prompt}, config=config)
+            
+            # Clear the temporary streaming placeholder to avoid duplication 
+            # since the new_messages loop will render the final text permanently.
+            stream_placeholder.empty()
             
             # The backend state returns the *pruned* memory array. 
             # We just need to extract the newly generated AI/Tool messages to show in the UI.
