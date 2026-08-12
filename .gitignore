@@ -1,4 +1,7 @@
 .venv/
+.env
+*.crt
+*.key
 venv/
 __pycache__/
 .ruff_cache/

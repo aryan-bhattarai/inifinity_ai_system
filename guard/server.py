@@ -6,6 +6,12 @@ from generated import analytics_guard_pb2, analytics_guard_pb2_grpc
 from guard.input_pipeline import InputPipeline
 from guard.output_pipeline import OutputPipeline
 
+import os
+from dotenv import load_dotenv
+
+load_dotenv
+
+LLM_GUARD_GRPC_TOKEN=os.getenv("LLM_GUARD_GRPC_TOKEN")
 
 class AuthInterceptor(grpc.ServerInterceptor):
     def __init__(self, expected_token: str):
@@ -88,7 +94,7 @@ def serve():
 
     server = grpc.server(
         futures.ThreadPoolExecutor(max_workers=10),
-        interceptors=(AuthInterceptor(expected_token="blah blah"),)
+        interceptors=(AuthInterceptor(expected_token=LLM_GUARD_GRPC_TOKEN),)
     )
 
     analytics_guard_pb2_grpc.add_AnalyticsGuardServicer_to_server(
