@@ -39,8 +39,8 @@ class AnalyticsGuardClient:
                 
             ssl_credentials = grpc.ssl_channel_credentials(root_certificates=root_cert)
             
-            # Match the token expected by AuthInterceptor on the server
-            token = "blah blah"
+            # Use the token from the .env configuration
+            token = cls._instance.settings.LLM_GUARD_GRPC_TOKEN
             token_credentials = grpc.access_token_call_credentials(token)
             
             channel_credentials = grpc.composite_channel_credentials(ssl_credentials, token_credentials)

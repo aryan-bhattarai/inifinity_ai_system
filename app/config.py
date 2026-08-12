@@ -30,6 +30,7 @@ class Settings(BaseSettings):
 
     # Security Services
     LLM_GUARD_GRPC_URL: str = "localhost:50051"
+    LLM_GUARD_GRPC_TOKEN: str = ""
 
     # Application environment settings
     APP_ENV: str = "development"
@@ -56,6 +57,9 @@ class Settings(BaseSettings):
     REDIS_URL: str = "redis://localhost:6379/0"
     SHORT_TERM_MEMORY_TTL_SECONDS: int = 86400  # Default 24 hours
     SHORT_TERM_MEMORY_WINDOW: int = 2  # Number of recent user queries to retain
+
+    LLM_GUARD_GRPC_URL: str
+    LLM_GUARD_GRPC_TOKEN: str
 
 
 @lru_cache
