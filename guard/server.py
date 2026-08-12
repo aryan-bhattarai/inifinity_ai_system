@@ -1,8 +1,8 @@
 from concurrent import futures
 
 import grpc
-from generated import analytics_guard_pb2, analytics_guard_pb2_grpc
 
+from generated import analytics_guard_pb2, analytics_guard_pb2_grpc
 from guard.input_pipeline import InputPipeline
 from guard.output_pipeline import OutputPipeline
 

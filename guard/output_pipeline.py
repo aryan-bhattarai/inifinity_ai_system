@@ -1,6 +1,5 @@
 from llm_guard import scan_output
-
-from llm_guard.output_scanners import BanCode, FactualConsistency, Relevance, Sensitive
+from llm_guard.output_scanners import BanCode, Relevance, Sensitive
 
 
 class OutputPipeline:
@@ -8,9 +7,9 @@ class OutputPipeline:
         print("Initializing LLM Guard output scanners...")
 
         self.scanners = [
-            Relevance(threshold=0.5),
-            BanCode(),
-            Sensitive(redact=True),
+            # Relevance(threshold=0.5),
+            # BanCode(),
+            # Sensitive(redact=True),
             # FactualConsistency(threshold=0.5),
         ]
 
