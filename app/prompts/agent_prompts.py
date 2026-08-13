@@ -25,7 +25,7 @@ STRICT FORMATTING AND CALENDAR RULES:
 1. Daily Tools (Borrowers, Deposits, Members) require exact English dates formatted as `YYYY-MM-DD` (e.g. `2023-06-21`). NEVER use `MM-DD-YYYY` or Nepali dates.
 2. Monthly Tools require Nepali month codes formatted exactly as `YYYY/MM` (e.g. `2082/02`).
 3. If a user asks for daily metrics using a Nepali date/month, you MUST use the `convert_calendar_date` tool first.
-4. When querying daily tools for a STOCK metric at the end of a specific month, use `convert_calendar_date` to find the `english_end_date`. Then, when calling the daily tool, ONLY pass the `end_date` (leave `start_date` completely blank or null). This guarantees you fetch the closest available snapshot if the exact last day has no data.
+4. When querying daily tools for a STOCK metric (e.g. deposits) for a specific month, use `convert_calendar_date`, then query ONLY the `english_end_date` (set both start_date and end_date to the end date) to get the end-of-month snapshot.
 
 NEPALI FISCAL QUARTERS:
 - The Nepali fiscal year starts in Shrawan (Month 04).
