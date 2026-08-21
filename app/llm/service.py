@@ -1,6 +1,8 @@
-from typing import Optional, List, Any
-from langchain_core.messages import BaseMessage
+from typing import Any
+
 from langchain_core.language_models.chat_models import BaseChatModel
+from langchain_core.messages import BaseMessage
+
 from app.config import get_settings
 from app.llm.factory import LLMFactory
 from app.logger.base import Logger
@@ -11,9 +13,9 @@ class LLMService:
 
     def __init__(
         self,
-        primary_client: Optional[BaseChatModel] = None,
-        secondary_client: Optional[BaseChatModel] = None,
-        logger: Optional[Logger] = None,
+        primary_client: BaseChatModel | None = None,
+        secondary_client: BaseChatModel | None = None,
+        logger: Logger | None = None,
     ) -> None:
         self.settings = get_settings()
         self.logger = logger
@@ -43,12 +45,12 @@ class LLMService:
             except Exception:
                 self.secondary_client = None
 
-    def bind_tools(self, tools: List[Any], tool_choice: Optional[str] = None) -> None:
+    def bind_tools(self, tools: list[Any], tool_choice: str | None = None) -> None:
         """Bind LangChain tools to the underlying LLM clients."""
         kwargs = {}
         if tool_choice:
             kwargs["tool_choice"] = tool_choice
-            
+
         if self.primary_client:
             self.primary_client = self.primary_client.bind_tools(tools, **kwargs)
         if self.secondary_client:
@@ -56,7 +58,7 @@ class LLMService:
 
     def invoke(
         self,
-        messages: List[BaseMessage],
+        messages: list[BaseMessage],
     ) -> BaseMessage:
         """Generate response via primary provider, automatically falling back to secondary on failure."""
         try:

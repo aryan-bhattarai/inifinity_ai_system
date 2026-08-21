@@ -1,10 +1,9 @@
 from dataclasses import dataclass, field
-from typing import List
+from enum import auto
 
 
 class SecurityViolationException(Exception):
     """Raised when a security threat (e.g. prompt injection) is detected."""
-    pass
 
 
 @dataclass(frozen=True)
@@ -23,5 +22,10 @@ class SanitizedInput:
 
     raw_input: str
     sanitized_input: str
-    pii_matches: List[PIIMatch] = field(default_factory=list)
+    pii_matches: list[PIIMatch] = field(default_factory=list)
     is_injection_detected: bool = False
+
+
+class ViolationType:
+    INPUT_VIOLATION = auto()
+    OUTPUT_VIOLATION = auto()

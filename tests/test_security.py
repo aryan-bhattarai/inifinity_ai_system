@@ -1,9 +1,9 @@
 import unittest
+
 from app.logger.base import Logger
 from app.security import (
     InputSanitizer,
     PIIDetector,
-    PIIMatch,
     SanitizedInput,
     SecurityPipeline,
     SecurityViolationException,
@@ -31,7 +31,7 @@ class TestInputSanitizer(unittest.TestCase):
         self.assertEqual(self.sanitizer.sanitize("   \t  \n "), "")
 
     def test_sanitize_control_characters(self) -> None:
-        dirty_input = "Hello\x00 World\x07\x1F!"
+        dirty_input = "Hello\x00 World\x07\x1f!"
         cleaned = self.sanitizer.sanitize(dirty_input)
         self.assertEqual(cleaned, "Hello World!")
 

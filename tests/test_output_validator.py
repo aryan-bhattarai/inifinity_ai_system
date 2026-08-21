@@ -1,4 +1,5 @@
 import unittest
+
 from app.validator import OutputValidator
 
 
@@ -22,8 +23,6 @@ class TestOutputValidator(unittest.TestCase):
         self.assertIn("[REDACTED_PHONE]", sanitized)
         self.assertNotIn("admin@enterprise.com", sanitized)
         self.assertNotIn("\x00", sanitized)
-
-
 
     def test_sanitize_invalid_format_raises_value_error(self) -> None:
         with self.assertRaises(ValueError):

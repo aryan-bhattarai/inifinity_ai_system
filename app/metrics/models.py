@@ -1,5 +1,5 @@
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional
+from typing import Any
 
 
 @dataclass(frozen=True)
@@ -27,10 +27,10 @@ class TokenUsageRecord:
 class TelemetrySummary:
     """Strongly-typed snapshot of performance telemetry and system metrics."""
 
-    counters: Dict[str, int] = field(default_factory=dict)
-    gauges: Dict[str, float] = field(default_factory=dict)
-    rates: Dict[str, float] = field(default_factory=dict)
-    timings: Dict[str, Dict[str, Any]] = field(default_factory=dict)
+    counters: dict[str, int] = field(default_factory=dict)
+    gauges: dict[str, float] = field(default_factory=dict)
+    rates: dict[str, float] = field(default_factory=dict)
+    timings: dict[str, dict[str, Any]] = field(default_factory=dict)
 
     def __getitem__(self, key: str) -> Any:
         """Enables dictionary-like subscripting for backward compatibility (e.g. summary['counters'])."""
@@ -42,7 +42,7 @@ class TelemetrySummary:
         """Enables 'key in summary' checks."""
         return hasattr(self, key)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         """Convert TelemetrySummary object to a standard Python dictionary."""
         return {
             "counters": self.counters,

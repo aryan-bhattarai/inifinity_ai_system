@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
+
 from app.logger.base import Logger
 
 
@@ -31,7 +32,7 @@ class FileLogger(Logger):
         self,
         level: str,
         message: str,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         log_level = getattr(logging, level.upper(), logging.INFO)
         extra_info = f" | metadata={metadata}" if metadata else ""

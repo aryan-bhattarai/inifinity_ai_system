@@ -1,7 +1,8 @@
-from datetime import datetime, timezone
 import json
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
+
 from app.logger.base import Logger
 
 
@@ -22,10 +23,10 @@ class JSONLogger(Logger):
         self,
         level: str,
         message: str,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         log_entry = {
-            "timestamp": datetime.now(timezone.utc).isoformat(),
+            "timestamp": datetime.now(UTC).isoformat(),
             "level": level.upper(),
             "name": self.name,
             "message": message,

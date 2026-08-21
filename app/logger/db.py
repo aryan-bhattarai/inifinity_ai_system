@@ -1,7 +1,9 @@
-from typing import Any, Dict, Optional
-from app.logger.base import Logger
-import time
 import logging
+import time
+from typing import Any
+
+from app.logger.base import Logger
+
 
 class DatabaseLogger(Logger):
     """Database logger implementation writing structured audit log records."""
@@ -19,7 +21,7 @@ class DatabaseLogger(Logger):
         self,
         level: str,
         message: str,
-        metadata: Optional[Dict[str, Any]] = None,
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         if self._connection:
             cursor = self._connection.cursor()
@@ -37,10 +39,10 @@ class DatabaseLogger(Logger):
             )
 
             cursor.execute(
-                "INSERT INTO logs (asctime, loglevel, name, message, metadata) VALUES (?, ?, ?, ?, ?)", 
+                "INSERT INTO logs (asctime, loglevel, name, message, metadata) VALUES (?, ?, ?, ?, ?)",
                 time.asctime(),
                 getattr(logging, level.upper(), logging.INFO),
-                self.name,         
+                self.name,
                 message,
-                metadata
+                metadata,
             )

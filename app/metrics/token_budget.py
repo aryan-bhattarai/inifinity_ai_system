@@ -1,11 +1,12 @@
-from typing import Any, Dict, Optional
+from typing import Any
+
 import tiktoken
 
 
 class TokenBudgetService:
     """Token estimation, usage tracking, and LangSmith tracing metadata service."""
 
-    def __init__(self, max_token_budget: Optional[int] = None) -> None:
+    def __init__(self, max_token_budget: int | None = None) -> None:
         self.max_token_budget = max_token_budget
         self._total_input_tokens: int = 0
         self._total_output_tokens: int = 0
@@ -41,7 +42,7 @@ class TokenBudgetService:
         input_text: str,
         output_text: str,
         model_encoding: str = "cl100k_base",
-    ) -> Dict[str, int]:
+    ) -> dict[str, int]:
         """Track input, output, and total token usage."""
         in_tokens = self.estimate_tokens(input_text, model_encoding)
         out_tokens = self.estimate_tokens(output_text, model_encoding)
@@ -68,7 +69,7 @@ class TokenBudgetService:
         input_text: str,
         output_text: str,
         model_name: str = "primary",
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """Generate structured metadata for LangChain / LangSmith tracing integration."""
         usage = self.track_usage(input_text, output_text)
         return {

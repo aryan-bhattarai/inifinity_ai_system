@@ -1,7 +1,9 @@
-from contextlib import contextmanager
 import time
-from typing import Any, Dict, List
+from contextlib import contextmanager
+from typing import Any
+
 import psutil
+
 from app.metrics.models import TelemetrySummary, TimingStats
 
 
@@ -9,9 +11,9 @@ class MetricsCollector:
     """Enterprise metrics collector for performance telemetry and system resource usage."""
 
     def __init__(self) -> None:
-        self._counters: Dict[str, int] = {}
-        self._gauges: Dict[str, float] = {}
-        self._timings: Dict[str, List[float]] = {}
+        self._counters: dict[str, int] = {}
+        self._gauges: dict[str, float] = {}
+        self._timings: dict[str, list[float]] = {}
 
     def record(self, name: str, value: float) -> None:
         """Record a gauge value (e.g. memory_usage_mb, cpu_percent, queue_length)."""
@@ -47,7 +49,7 @@ class MetricsCollector:
         )
 
     # Private Helper Methods
-    def _compute_system_gauges(self) -> Dict[str, float]:
+    def _compute_system_gauges(self) -> dict[str, float]:
         """Fetch system CPU and RAM metrics via psutil combined with recorded gauges."""
         cpu_percent = psutil.cpu_percent(interval=None)
         mem_info = psutil.virtual_memory()
@@ -60,7 +62,7 @@ class MetricsCollector:
         }
         return system_gauges
 
-    def _compute_rates(self) -> Dict[str, float]:
+    def _compute_rates(self) -> dict[str, float]:
         """Calculate cache hit rates and request error rates."""
         hits = self._counters.get("cache_hit", 0)
         misses = self._counters.get("cache_miss", 0)
@@ -76,9 +78,9 @@ class MetricsCollector:
             "error_rate": round(error_rate, 4),
         }
 
-    def _compute_timing_stats(self) -> Dict[str, Dict[str, Any]]:
+    def _compute_timing_stats(self) -> dict[str, dict[str, Any]]:
         """Calculate statistical distributions (min, max, avg, P95) for timing metrics."""
-        timing_stats: Dict[str, Dict[str, Any]] = {}
+        timing_stats: dict[str, dict[str, Any]] = {}
         for name, durations in self._timings.items():
             if not durations:
                 continue

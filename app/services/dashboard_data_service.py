@@ -1,8 +1,10 @@
 import re
-from typing import Optional, List, Dict, Any
+from typing import Any
+
 from sqlalchemy import text
-from app.services.database_service import DatabaseService
+
 from app.logger.console import ConsoleLogger
+from app.services.database_service import DatabaseService
 
 logger = ConsoleLogger(name="Dashboard_Data_Service")
 
@@ -26,38 +28,54 @@ class DashboardDataService:
     DEFAULT_LIMIT = 50
     MAX_LIMIT = 200
 
-    def __init__(self, db: Optional[DatabaseService] = None) -> None:
+    def __init__(self, db: DatabaseService | None = None) -> None:
         self.db = db or DatabaseService()
 
     #  Input Validation Helpers                                           #
 
-    def _validate_branch_code(self, branch_code: Optional[str]) -> None:
+    def _validate_branch_code(self, branch_code: str | None) -> None:
         """Validate branch code format (alphanumeric, 1-10 chars)."""
         if branch_code is not None and not _BRANCH_CODE_PATTERN.match(branch_code):
-            raise ValueError(f"Invalid branch_code format: '{branch_code}'. Expected alphanumeric, 1-10 characters.")
+            raise ValueError(
+                f"Invalid branch_code format: '{branch_code}'. Expected alphanumeric, 1-10 characters."
+            )
 
-    def _validate_month_code(self, month_code: Optional[str]) -> None:
+    def _validate_month_code(self, month_code: str | None) -> None:
         """Validate Nepali month code format (YYYY/MM)."""
         if month_code is not None and not _MONTH_CODE_PATTERN.match(month_code):
-            raise ValueError(f"Invalid month_code format: '{month_code}'. Expected 'YYYY/MM' (e.g., '2080/03').")
+            raise ValueError(
+                f"Invalid month_code format: '{month_code}'. Expected 'YYYY/MM' (e.g., '2080/03')."
+            )
 
-    def _validate_date(self, date_str: Optional[str]) -> None:
+    def _validate_date(self, date_str: str | None) -> None:
         """Validate English date string format (YYYY-MM-DD)."""
         if date_str is not None and not _DATE_PATTERN.match(date_str):
-            raise ValueError(f"Invalid date format: '{date_str}'. Expected 'YYYY-MM-DD' (e.g., '2023-06-21').")
+            raise ValueError(
+                f"Invalid date format: '{date_str}'. Expected 'YYYY-MM-DD' (e.g., '2023-06-21')."
+            )
 
-    def _validate_fiscal_year(self, fiscal_year: Optional[str]) -> None:
+    def _validate_fiscal_year(self, fiscal_year: str | None) -> None:
         """Validate fiscal year format (4-digit year)."""
         if fiscal_year is not None and not _FISCAL_YEAR_PATTERN.match(fiscal_year):
-            raise ValueError(f"Invalid fiscal_year format: '{fiscal_year}'. Expected 4-digit year (e.g., '2079').")
+            raise ValueError(
+                f"Invalid fiscal_year format: '{fiscal_year}'. Expected 4-digit year (e.g., '2079')."
+            )
 
     def _clamp_limit(self, limit: int) -> int:
         """Clamp result limit to safe bounds."""
         return max(1, min(limit, self.MAX_LIMIT))
 
+    def _build_select_clause(self, columns: list[str] | None) -> str:
+        if not columns:
+            return "*"
+        clean_cols = [c for c in columns if re.match(r"^[A-Za-z0-9_]+$", c)]
+        return ", ".join(clean_cols) if clean_cols else "*"
+
     #  Query Execution                                                    #
 
-    def _execute(self, query_str: str, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+    def _execute(
+        self, query_str: str, params: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
         """Execute a parameterized query using the composed DatabaseService engine."""
         try:
             with self.db.engine.connect() as conn:
@@ -66,20 +84,24 @@ class DashboardDataService:
                     return [dict(row._mapping) for row in result]
                 return []
         except Exception as e:
-            logger.error("Dashboard query execution failed", metadata={"error": str(e), "query": query_str})
+            logger.error(
+                "Dashboard query execution failed",
+                metadata={"error": str(e), "query": query_str},
+            )
             raise
 
     #  Monthly Flow (dump table — flow columns)                           #
 
     def get_monthly_flow(
         self,
-        branch_code: Optional[str] = None,
-        month_code: Optional[str] = None,
-        from_month: Optional[str] = None,
-        to_month: Optional[str] = None,
+        branch_code: str | None = None,
+        month_code: str | None = None,
+        from_month: str | None = None,
+        to_month: str | None = None,
         complete_only: bool = True,
         limit: int = DEFAULT_LIMIT,
-    ) -> List[Dict[str, Any]]:
+        columns: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Retrieve monthly flow data (disbursement, recovery, NPL, member changes, profit/loss).
         Flow = period totals. Safe to SUM across months.
@@ -90,8 +112,8 @@ class DashboardDataService:
         self._validate_month_code(to_month)
         limit = self._clamp_limit(limit)
 
-        conditions: List[str] = []
-        params: Dict[str, Any] = {}
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
 
         if branch_code:
             conditions.append("BRANCH_CODE = :branch_code")
@@ -109,21 +131,26 @@ class DashboardDataService:
             conditions.append("IS_MONTH_COMPLETED = 1")
 
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM v_monthly_flow{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
+        select_clause = self._build_select_clause(columns)
+        query = f"SELECT TOP {limit} {select_clause} FROM v_monthly_flow{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
 
-        logger.info("Fetching monthly flow data", metadata={"filters": params, "complete_only": complete_only})
+        logger.info(
+            "Fetching monthly flow data",
+            metadata={"filters": params, "complete_only": complete_only},
+        )
         return self._execute(query, params)
 
     #  Monthly Stock (dump table — stock columns)                         #
 
     def get_monthly_stock(
         self,
-        branch_code: Optional[str] = None,
-        month_code: Optional[str] = None,
-        from_month: Optional[str] = None,
-        to_month: Optional[str] = None,
+        branch_code: str | None = None,
+        month_code: str | None = None,
+        from_month: str | None = None,
+        to_month: str | None = None,
         limit: int = DEFAULT_LIMIT,
-    ) -> List[Dict[str, Any]]:
+        columns: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Retrieve monthly stock data (loan outstanding, collateral loan, non-collateral loan).
         Stock = point-in-time balances. NEVER sum across months.
@@ -134,8 +161,8 @@ class DashboardDataService:
         self._validate_month_code(to_month)
         limit = self._clamp_limit(limit)
 
-        conditions: List[str] = []
-        params: Dict[str, Any] = {}
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
 
         if branch_code:
             conditions.append("BRANCH_CODE = :branch_code")
@@ -151,7 +178,8 @@ class DashboardDataService:
             params["to_month"] = to_month
 
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM v_monthly_stock{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
+        select_clause = self._build_select_clause(columns)
+        query = f"SELECT TOP {limit} {select_clause} FROM v_monthly_stock{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
 
         logger.info("Fetching monthly stock data", metadata={"filters": params})
         return self._execute(query, params)
@@ -160,12 +188,13 @@ class DashboardDataService:
 
     def get_monthly_stock_change(
         self,
-        branch_code: Optional[str] = None,
-        month_code: Optional[str] = None,
-        from_month: Optional[str] = None,
-        to_month: Optional[str] = None,
+        branch_code: str | None = None,
+        month_code: str | None = None,
+        from_month: str | None = None,
+        to_month: str | None = None,
         limit: int = DEFAULT_LIMIT,
-    ) -> List[Dict[str, Any]]:
+        columns: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Retrieve month-over-month stock changes (absolute change + percentage change).
         Includes previous month values for comparison.
@@ -176,8 +205,8 @@ class DashboardDataService:
         self._validate_month_code(to_month)
         limit = self._clamp_limit(limit)
 
-        conditions: List[str] = []
-        params: Dict[str, Any] = {}
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
 
         if branch_code:
             conditions.append("BRANCH_CODE = :branch_code")
@@ -193,7 +222,8 @@ class DashboardDataService:
             params["to_month"] = to_month
 
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM v_monthly_stock_change{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
+        select_clause = self._build_select_clause(columns)
+        query = f"SELECT TOP {limit} {select_clause} FROM v_monthly_stock_change{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
 
         logger.info("Fetching monthly stock changes", metadata={"filters": params})
         return self._execute(query, params)
@@ -202,11 +232,12 @@ class DashboardDataService:
 
     def get_monthly_flow_cumulative(
         self,
-        branch_code: Optional[str] = None,
-        month_code: Optional[str] = None,
-        fiscal_year: Optional[str] = None,
+        branch_code: str | None = None,
+        month_code: str | None = None,
+        fiscal_year: str | None = None,
         limit: int = DEFAULT_LIMIT,
-    ) -> List[Dict[str, Any]]:
+        columns: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Retrieve fiscal-year-to-date cumulative flow totals.
         Includes both individual month values and YTD running sums.
@@ -217,8 +248,8 @@ class DashboardDataService:
         self._validate_fiscal_year(fiscal_year)
         limit = self._clamp_limit(limit)
 
-        conditions: List[str] = []
-        params: Dict[str, Any] = {}
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
 
         if branch_code:
             conditions.append("BRANCH_CODE = :branch_code")
@@ -231,7 +262,8 @@ class DashboardDataService:
             params["fiscal_year"] = fiscal_year
 
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM v_monthly_flow_cumulative{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
+        select_clause = self._build_select_clause(columns)
+        query = f"SELECT TOP {limit} {select_clause} FROM v_monthly_flow_cumulative{where_clause} ORDER BY MONTH_CODE DESC, BRANCH_CODE"
 
         logger.info("Fetching cumulative flow data", metadata={"filters": params})
         return self._execute(query, params)
@@ -240,10 +272,10 @@ class DashboardDataService:
 
     def convert_calendar_date(
         self,
-        nepali_month: Optional[str] = None,
-        nepali_date: Optional[str] = None,
-        english_date: Optional[str] = None
-    ) -> Dict[str, Any]:
+        nepali_month: str | None = None,
+        nepali_date: str | None = None,
+        english_date: str | None = None,
+    ) -> dict[str, Any]:
         """
         Bidirectional calendar conversion using DATE_TABLE.
         """
@@ -255,16 +287,16 @@ class DashboardDataService:
                 return {"error": f"No mapping found for Nepali month {nepali_month}"}
             return {
                 "english_start_date": str(res[0]["start_date"]),
-                "english_end_date": str(res[0]["end_date"])
+                "english_end_date": str(res[0]["end_date"]),
             }
-            
+
         elif nepali_date:
             query = "SELECT ENG_DATE FROM DATE_TABLE WHERE NEP_DATE = :ndate"
             res = self._execute(query, {"ndate": nepali_date})
             if not res:
                 return {"error": f"No mapping found for Nepali date {nepali_date}"}
             return {"english_date": str(res[0]["ENG_DATE"])}
-            
+
         elif english_date:
             query = "SELECT NEP_DATE FROM DATE_TABLE WHERE ENG_DATE = :edate"
             res = self._execute(query, {"edate": english_date})
@@ -273,20 +305,22 @@ class DashboardDataService:
             nd = res[0]["NEP_DATE"]
             return {
                 "nepali_date": nd,
-                "nepali_month": nd[:7] # e.g. "2082/02/15" -> "2082/02"
+                "nepali_month": nd[:7],  # e.g. "2082/02/15" -> "2082/02"
             }
-            
+
         return {"error": "Must provide exactly one parameter to convert."}
 
     #  Daily Stock (count table — full history)                           #
 
     def get_daily_stock(
         self,
-        branch_code: Optional[str] = None,
-        start_date: Optional[str] = None,
-        end_date: Optional[str] = None,
+        branch_code: str | None = None,
+        start_date: str | None = None,
+        end_date: str | None = None,
         limit: int = DEFAULT_LIMIT,
-    ) -> List[Dict[str, Any]]:
+        columns: list[str] | None = None,
+        as_of_mode: bool = False,
+    ) -> list[dict[str, Any]]:
         """
         Retrieve daily stock snapshots (member counts, deposits, employees, centers, groups).
         All values are stock (point-in-time). NEVER sum across dates.
@@ -296,21 +330,36 @@ class DashboardDataService:
         self._validate_date(end_date)
         limit = self._clamp_limit(limit)
 
-        conditions: List[str] = []
-        params: Dict[str, Any] = {}
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
 
-        if branch_code:
-            conditions.append("BRANCH_CODE = :branch_code")
-            params["branch_code"] = branch_code
-        if start_date:
-            conditions.append("DATA_AS_OF_DATE_ENG >= :start_date")
-            params["start_date"] = start_date
-        if end_date:
-            conditions.append("DATA_AS_OF_DATE_ENG <= :end_date")
+        if as_of_mode and end_date:
+            select_clause = self._build_select_clause(columns)
+            where_branch = "AND BRANCH_CODE = :branch_code" if branch_code else ""
+            query = f"""
+            SELECT {select_clause} FROM (
+                SELECT *, ROW_NUMBER() OVER(PARTITION BY BRANCH_CODE ORDER BY DATA_AS_OF_DATE_ENG DESC) as rn
+                FROM v_daily_stock
+                WHERE DATA_AS_OF_DATE_ENG <= :end_date {where_branch}
+            ) t WHERE rn = 1
+            """
             params["end_date"] = end_date
+            if branch_code:
+                params["branch_code"] = branch_code
+        else:
+            if branch_code:
+                conditions.append("BRANCH_CODE = :branch_code")
+                params["branch_code"] = branch_code
+            if start_date:
+                conditions.append("DATA_AS_OF_DATE_ENG >= :start_date")
+                params["start_date"] = start_date
+            if end_date:
+                conditions.append("DATA_AS_OF_DATE_ENG <= :end_date")
+                params["end_date"] = end_date
 
-        where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM v_daily_stock{where_clause} ORDER BY DATA_AS_OF_DATE_ENG DESC, BRANCH_CODE"
+            where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+            select_clause = self._build_select_clause(columns)
+            query = f"SELECT TOP {limit} {select_clause} FROM v_daily_stock{where_clause} ORDER BY DATA_AS_OF_DATE_ENG DESC, BRANCH_CODE"
 
         logger.info("Fetching daily stock snapshots", metadata={"filters": params})
         return self._execute(query, params)
@@ -319,23 +368,25 @@ class DashboardDataService:
 
     def get_daily_current(
         self,
-        branch_code: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
+        branch_code: str | None = None,
+        columns: list[str] | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Retrieve the latest (most recent) daily snapshot per branch.
         Returns current-state values for all count-based metrics.
         """
         self._validate_branch_code(branch_code)
 
-        conditions: List[str] = []
-        params: Dict[str, Any] = {}
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
 
         if branch_code:
             conditions.append("BRANCH_CODE = :branch_code")
             params["branch_code"] = branch_code
 
         where_clause = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT * FROM v_daily_current{where_clause} ORDER BY BRANCH_CODE"
+        select_clause = self._build_select_clause(columns)
+        query = f"SELECT {select_clause} FROM v_daily_current{where_clause} ORDER BY BRANCH_CODE"
 
         logger.info("Fetching current daily snapshot", metadata={"filters": params})
         return self._execute(query, params)
@@ -344,8 +395,8 @@ class DashboardDataService:
 
     def get_coverage(
         self,
-        branch_code: Optional[str] = None,
-    ) -> List[Dict[str, Any]]:
+        branch_code: str | None = None,
+    ) -> list[dict[str, Any]]:
         """
         Retrieve data coverage metadata dynamically from the existing views.
         """
@@ -375,5 +426,7 @@ class DashboardDataService:
         FROM v_daily_stock {where}
         """
 
-        logger.info("Fetching data coverage metadata dynamically", metadata={"filters": params})
+        logger.info(
+            "Fetching data coverage metadata dynamically", metadata={"filters": params}
+        )
         return self._execute(query, params)

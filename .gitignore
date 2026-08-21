@@ -15,3 +15,6 @@ logs/
 .agent_cache.db
 test_graph.py
 test_graph_non_interactive.py
+
+*.crt
+*.key

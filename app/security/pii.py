@@ -1,12 +1,12 @@
 import re
-from typing import Dict, List
+
 from app.security.models import PIIMatch
 
 
 class PIIDetector:
     """Regex-based PII detector and redactor."""
 
-    PATTERNS: Dict[str, re.Pattern] = {
+    PATTERNS: dict[str, re.Pattern] = {
         "EMAIL": re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"),
         "PHONE": re.compile(
             r"\b(?:\+?\d{1,3}[-.\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}\b"
@@ -19,9 +19,9 @@ class PIIDetector:
         ),
     }
 
-    def detect(self, text: str) -> List[PIIMatch]:
+    def detect(self, text: str) -> list[PIIMatch]:
         """Find all PII occurrences matching regex patterns."""
-        matches: List[PIIMatch] = []
+        matches: list[PIIMatch] = []
         if not text:
             return matches
 

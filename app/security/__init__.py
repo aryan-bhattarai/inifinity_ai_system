@@ -1,13 +1,19 @@
-from app.security.models import PIIMatch, SanitizedInput, SecurityViolationException
-from app.security.sanitizer import InputSanitizer
+from app.security.models import (
+    PIIMatch,
+    SanitizedInput,
+    SecurityViolationException,
+    ViolationType,
+)
 from app.security.pii import PIIDetector
 from app.security.pipeline import SecurityPipeline
+from app.security.sanitizer import InputSanitizer
 
 __all__ = [
-    "PIIMatch",
-    "SanitizedInput",
-    "SecurityViolationException",
     "InputSanitizer",
     "PIIDetector",
+    "PIIMatch",
+    "SanitizedInput",
     "SecurityPipeline",
+    "SecurityViolationException",
+    "ViolationType",
 ]
