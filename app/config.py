@@ -23,9 +23,14 @@ class Settings(BaseSettings):
     SECONDARY_LLM_ENDPOINT: str | None = None
 
     # Presenter LLM configuration
-    PRESENTER_LLM_PROVIDER: str = "openai"
+    PRESENTER_LLM_PROVIDER: str = "openrouter"
     PRESENTER_LLM_MODEL: str = "gpt-4o-mini"
     PRESENTER_LLM_API_KEY: str = ""
+
+    # Classifier LLM configuration (cheap/fast model for intent classification)
+    CLASSIFIER_LLM_PROVIDER: str = "openrouter"
+    CLASSIFIER_LLM_MODEL: str = "gpt-4o-mini"
+    CLASSIFIER_LLM_API_KEY: str = ""
 
     # Telemetry and observability configuration
     LANGCHAIN_TRACING_V2: bool = False
@@ -53,7 +58,7 @@ class Settings(BaseSettings):
 
     # SQL Server Connection Details
     SQL_SERVER: str = "localhost"
-    SQL_DB: str = "LLM_DB"
+    SQL_DB: str = "COPOMIS_TEST"
     SQL_DRIVER: str = "ODBC Driver 18 for SQL Server"
 
     # Placeholders for explicit credentials (if None, Windows Auth is used)

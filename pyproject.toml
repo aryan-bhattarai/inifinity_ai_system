@@ -16,4 +16,5 @@ dependencies = [
     "sqlalchemy>=2.0.51",
     "sqlparse>=0.5.5",
     "tiktoken>=0.13.0",
+    "matplotlib>=3.11.1",
 ]

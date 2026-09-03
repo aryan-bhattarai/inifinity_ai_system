@@ -3,135 +3,156 @@ from typing import Literal
 from langchain_core.messages import ToolMessage
 from langgraph.graph import END, StateGraph
 
-from app.agent.nodes.analytics_node import analytics_node
 from app.agent.nodes.graceful_fallback_node import graceful_fallback_node
-from app.agent.nodes.graphing_node import graphing_node
-from app.agent.nodes.llm_reasoner_node import llm_reasoner_node
+from app.agent.nodes.intent_classifier_node import intent_classifier_node
 from app.agent.nodes.load_memory_node import load_memory_node
-from app.agent.nodes.long_term_memory_node import long_term_memory_node
 from app.agent.nodes.output_sanitization_node import output_sanitization_node
 from app.agent.nodes.presenter_node import presenter_node
+from app.agent.nodes.response_tagger_node import response_tagger_node
+from app.agent.nodes.result_validator_node import result_validator_node
 from app.agent.nodes.save_memory_node import save_memory_node
+from app.agent.nodes.scope_guard_node import scope_guard_node
 from app.agent.nodes.security_fallback_node import security_fallback_node
 from app.agent.nodes.security_node import security_node
-from app.agent.nodes.semantic_cache_node import semantic_cache_node
 from app.agent.nodes.tool_execution_node import tool_execution_node
-from app.agent.nodes.tool_validator_node import tool_validator_node
+from app.agent.nodes.conversational_node import conversational_node
+
+# Executors
+from app.agent.nodes.balance_executor_node import balance_executor_node
+from app.agent.nodes.ratio_executor_node import ratio_executor_node
+from app.agent.nodes.trend_executor_node import trend_executor_node
+from app.agent.nodes.anomaly_executor_node import anomaly_executor_node
+from app.agent.nodes.comparison_executor_node import comparison_executor_node
+from app.agent.nodes.report_orchestrator_node import report_orchestrator_node
+from app.agent.nodes.validation_executor_node import validation_executor_node
+from app.agent.nodes.date_resolver_node import date_resolver_node
+
 from app.agent.state import AgentState
 from app.config import get_settings
 
 MAX_RETRIES = get_settings().MAX_TOOL_RETIRES
 
 
-def should_continue_from_llm(
-    state: AgentState,
-) -> Literal["tool_validator_node", "presenter_node"]:
-    """Edge logic: Check if LLM requested a tool call or finished its response."""
+# --- Edge Functions ---
+
+def check_security(state: AgentState) -> str:
+    return "security_fallback_node" if state.get("security_violation") else "intent_classifier_node"
+
+def route_query(state: AgentState) -> str:
+    route = state.get("route", "")
+    if route == "conversational_node": return "conversational_node"
+    if route == "scope_guard": return "scope_guard_node"
+    
+    if route == "ratio_executor": return "ratio_executor_node"
+    if route == "trend_executor": return "trend_executor_node"
+    if route == "anomaly_executor": return "anomaly_executor_node"
+    if route == "comparison_executor": return "comparison_executor_node"
+    if route == "report_orchestrator": return "report_orchestrator_node"
+    if route == "validation_executor": return "validation_executor_node"
+    if route == "date_resolver": return "date_resolver_node"
+    return "balance_executor_node"
+
+def check_executor_tools(state: AgentState) -> str:
     messages = state.get("messages", [])
-    if not messages:
-        return "presenter_node"
-
-    last_msg = messages[-1]
-    # If the LLM generated tool calls, route to the validator
-    if hasattr(last_msg, "tool_calls") and last_msg.tool_calls:
-        return "tool_validator_node"
-
-    # Otherwise, it gave a final answer
+    if messages and hasattr(messages[-1], "tool_calls") and messages[-1].tool_calls:
+        return "tool_execution_node"
     return "presenter_node"
 
-
-def should_execute_tools(
-    state: AgentState,
-) -> Literal["tool_execution_node", "graceful_fallback_node", "llm_reasoner_node"]:
-    """Edge logic: Check if tools passed validation or if we need to retry."""
+def route_from_validator(state: AgentState) -> str:
     messages = state.get("messages", [])
     retries = state.get("tool_retries", 0)
-
-    if retries >= MAX_RETRIES:
-        return "graceful_fallback_node"
-
-    # If the last message is a ToolMessage, it means the validator rejected the tool call
-    # and appended an error message. Route back to LLM to self-correct.
+    if retries >= MAX_RETRIES: return "graceful_fallback_node"
+    
+    route = state.get("route", "")
+    
     if messages and isinstance(messages[-1], ToolMessage):
-        return "llm_reasoner_node"
+        content_str = messages[-1].content
+        if "error" in content_str.lower():
+            if route == "ratio_executor": return "ratio_executor_node"
+            if route == "trend_executor": return "trend_executor_node"
+            if route == "anomaly_executor": return "anomaly_executor_node"
+            if route == "comparison_executor": return "comparison_executor_node"
+            if route == "report_orchestrator": return "report_orchestrator_node"
+            if route == "validation_executor": return "validation_executor_node"
+            if route == "date_resolver": return "date_resolver_node"
+            return "balance_executor_node"
+        else:
+            if route == "date_resolver": return "date_resolver_node"
+    return "presenter_node"
 
-    # If it's still an AIMessage, validation passed. Execute it.
-    return "tool_execution_node"
+def route_from_date_resolver(state: AgentState) -> str:
+    messages = state.get("messages", [])
+    if messages and hasattr(messages[-1], "tool_calls") and messages[-1].tool_calls:
+        return "tool_execution_node"
+    
+    category = state.get("category", "")
+    if "Ratio" in category: return "ratio_executor_node"
+    if "Trend" in category or "Historical" in category: return "trend_executor_node"
+    if "Comparison" in category: return "comparison_executor_node"
+    if "Anomaly" in category: return "anomaly_executor_node"
+    if "Report" in category: return "report_orchestrator_node"
+    if "Validation" in category: return "validation_executor_node"
+    return "balance_executor_node"
 
+def check_output_security(state: AgentState) -> str:
+    return "security_fallback_node" if state.get("security_violation") else "save_memory_node"
+
+# --- Graph Builder ---
 
 def build_graph() -> StateGraph:
-    """Constructs the LangGraph orchestrator state machine."""
     workflow = StateGraph(AgentState)
 
-    # Add all nodes
+    workflow.add_node("load_memory_node", load_memory_node)
     workflow.add_node("security_node", security_node)
-    workflow.add_node("semantic_cache_node", semantic_cache_node)
-    workflow.add_node("llm_reasoner_node", llm_reasoner_node)
-    workflow.add_node("tool_validator_node", tool_validator_node)
+    workflow.add_node("intent_classifier_node", intent_classifier_node)
+    workflow.add_node("scope_guard_node", scope_guard_node)
+    workflow.add_node("conversational_node", conversational_node)
+    
+    # Executors
+    workflow.add_node("balance_executor_node", balance_executor_node)
+    workflow.add_node("ratio_executor_node", ratio_executor_node)
+    workflow.add_node("trend_executor_node", trend_executor_node)
+    workflow.add_node("anomaly_executor_node", anomaly_executor_node)
+    workflow.add_node("comparison_executor_node", comparison_executor_node)
+    workflow.add_node("report_orchestrator_node", report_orchestrator_node)
+    workflow.add_node("validation_executor_node", validation_executor_node)
+    workflow.add_node("date_resolver_node", date_resolver_node)
+
     workflow.add_node("tool_execution_node", tool_execution_node)
-    workflow.add_node("analytics_node", analytics_node)
-    workflow.add_node("graphing_node", graphing_node)
-    workflow.add_node("long_term_memory_node", long_term_memory_node)
+    workflow.add_node("result_validator_node", result_validator_node)
     workflow.add_node("presenter_node", presenter_node)
+    workflow.add_node("response_tagger_node", response_tagger_node)
     workflow.add_node("output_sanitization_node", output_sanitization_node)
     workflow.add_node("graceful_fallback_node", graceful_fallback_node)
     workflow.add_node("security_fallback_node", security_fallback_node)
-    workflow.add_node("load_memory_node", load_memory_node)
     workflow.add_node("save_memory_node", save_memory_node)
 
-    # Define Edges
     workflow.set_entry_point("load_memory_node")
-
     workflow.add_edge("load_memory_node", "security_node")
-
-    def check_security(
-        state: AgentState,
-    ) -> Literal["security_fallback_node", "semantic_cache_node"]:
-        return (
-            "security_fallback_node"
-            if state.get("security_violation")
-            else "semantic_cache_node"
-        )
-
     workflow.add_conditional_edges("security_node", check_security)
-    workflow.add_edge("semantic_cache_node", "llm_reasoner_node")
+    workflow.add_conditional_edges("intent_classifier_node", route_query)
 
-    # Conditional routing out of LLM Reasoner
-    workflow.add_conditional_edges("llm_reasoner_node", should_continue_from_llm)
+    executors = ["balance_executor_node", "ratio_executor_node", "trend_executor_node", "anomaly_executor_node", "comparison_executor_node", "report_orchestrator_node", "validation_executor_node"]
+    for ex in executors:
+        workflow.add_conditional_edges(ex, check_executor_tools)
+        
+    workflow.add_conditional_edges("date_resolver_node", route_from_date_resolver)
 
-    # Conditional routing out of Tool Validator
-    workflow.add_conditional_edges("tool_validator_node", should_execute_tools)
+    workflow.add_edge("tool_execution_node", "result_validator_node")
+    workflow.add_conditional_edges("result_validator_node", route_from_validator)
 
-    # Linear flow after tool execution
-    workflow.add_edge("tool_execution_node", "analytics_node")
-    workflow.add_edge("analytics_node", "graphing_node")
-    workflow.add_edge("graphing_node", "long_term_memory_node")
-    # Loop back to LLM to digest the fetched API data
-    workflow.add_edge("long_term_memory_node", "llm_reasoner_node")
-
-    workflow.add_edge("presenter_node", "output_sanitization_node")
-
-    def check_output_security(
-        state: AgentState,
-    ) -> Literal["security_fallback_node", "save_memory_node"]:
-        return (
-            "security_fallback_node"
-            if state.get("security_violation")
-            else "save_memory_node"
-        )
-
-    # Exit points
+    workflow.add_edge("presenter_node", "response_tagger_node")
+    workflow.add_edge("scope_guard_node", "response_tagger_node")
+    workflow.add_edge("conversational_node", "response_tagger_node")
+    workflow.add_edge("response_tagger_node", "output_sanitization_node")
     workflow.add_conditional_edges("output_sanitization_node", check_output_security)
+
     workflow.add_edge("graceful_fallback_node", "save_memory_node")
     workflow.add_edge("security_fallback_node", "save_memory_node")
     workflow.add_edge("save_memory_node", END)
 
-    # return workflow.compile()
-    graph = workflow.compile()
+    workflow = workflow.compile()
 
-    image2 = graph.get_graph().draw_png()
+    workflow.get_graph().draw_mermaid_png(output_file_path="graph.png")
 
-    with open("graph2.jpg", "wb") as f:
-        f.write(image2)
-
-    return graph
+    return workflow

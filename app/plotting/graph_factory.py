@@ -1,0 +1,1 @@
+# Deprecated — chart generation moved to app/services/analytics_service.py

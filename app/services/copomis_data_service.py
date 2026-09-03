@@ -1,0 +1,338 @@
+import re
+from typing import Any
+
+from sqlalchemy import text
+
+from app.logger.console import ConsoleLogger
+from app.services.database_service import DatabaseService
+
+logger = ConsoleLogger(name="COPOMIS_Data_Service")
+
+# Input validation patterns
+_BRANCH_CODE_PATTERN = re.compile(r"^[A-Za-z0-9]{1,10}$")
+_DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
+_HEAD_CODE_PATTERN = re.compile(r"^[A-Za-z0-9.]{1,20}$")
+
+
+class CopomisDataService:
+    """
+    Repository layer for COPOMIS star schema views.
+    Executes parameterized read-only queries against pre-built SQL Server views.
+    """
+
+    DEFAULT_LIMIT = 50
+    MAX_LIMIT = 200
+
+    def __init__(self, db: DatabaseService | None = None) -> None:
+        self.db = db or DatabaseService()
+
+    # --- Input Validation Helpers ---
+
+    def _validate_branch_code(self, branch_code: str | None) -> None:
+        if branch_code is not None and not _BRANCH_CODE_PATTERN.match(branch_code):
+            raise ValueError(f"Invalid branch_code format: '{branch_code}'.")
+
+    def _validate_date(self, date_str: str | None) -> None:
+        if date_str is not None and not _DATE_PATTERN.match(date_str):
+            raise ValueError(f"Invalid date format: '{date_str}'. Expected 'YYYY-MM-DD'.")
+
+    def _validate_head_code(self, head_code: str | None) -> None:
+        if head_code is not None and not _HEAD_CODE_PATTERN.match(head_code):
+            raise ValueError(f"Invalid head_code format: '{head_code}'.")
+
+    def _clamp_limit(self, limit: int) -> int:
+        return max(1, min(limit, self.MAX_LIMIT))
+
+    def _build_select_clause(self, columns: list[str] | None) -> str:
+        if not columns:
+            return "*"
+        clean_cols = [c for c in columns if re.match(r"^[A-Za-z0-9_]+$", c)]
+        return ", ".join(clean_cols) if clean_cols else "*"
+
+    # --- Query Execution ---
+
+    def _execute(
+        self, query_str: str, params: dict[str, Any] | None = None
+    ) -> list[dict[str, Any]]:
+        try:
+            with self.db.engine.connect() as conn:
+                result = conn.execute(text(query_str), params or {})
+                if result.returns_rows:
+                    return [dict(row._mapping) for row in result]
+                return []
+        except Exception as e:
+            logger.error(
+                "COPOMIS query execution failed",
+                metadata={"error": str(e), "query": query_str},
+            )
+            raise
+
+    # --- Metric Snapshot ---
+
+    def get_metric_snapshot(
+        self,
+        metric_name: str | None = None,
+        branch_code: str | None = None,
+        date_ad: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        columns: list[str] | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> list[dict[str, Any]]:
+        """Retrieve pre-computed composite metrics with day/month/year changes."""
+        self._validate_branch_code(branch_code)
+        self._validate_date(date_ad)
+        self._validate_date(from_date)
+        self._validate_date(to_date)
+        limit = self._clamp_limit(limit)
+
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
+
+        if metric_name:
+            conditions.append("metric_name = :metric_name")
+            params["metric_name"] = metric_name
+        if branch_code:
+            conditions.append("branch_code = :branch_code")
+            params["branch_code"] = branch_code
+        if date_ad:
+            conditions.append("date_ad = :date_ad")
+            params["date_ad"] = date_ad
+        if from_date:
+            conditions.append("date_ad >= :from_date")
+            params["from_date"] = from_date
+        if to_date:
+            conditions.append("date_ad <= :to_date")
+            params["to_date"] = to_date
+
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        select = self._build_select_clause(columns)
+        query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC"
+
+        logger.info("Fetching metric snapshot", metadata={"filters": params})
+        return self._execute(query, params)
+
+    # --- Balance Trend ---
+
+    def get_balance_trend(
+        self,
+        head_code: str | None = None,
+        financial_category: str | None = None,
+        branch_code: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        columns: list[str] | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> list[dict[str, Any]]:
+        """Retrieve account head balances with rolling stats and trend indicators."""
+        self._validate_head_code(head_code)
+        self._validate_branch_code(branch_code)
+        self._validate_date(from_date)
+        self._validate_date(to_date)
+        limit = self._clamp_limit(limit)
+
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
+
+        if head_code:
+            if "%" in head_code:
+                conditions.append("head_code LIKE :head_code")
+            else:
+                conditions.append("head_code = :head_code")
+            params["head_code"] = head_code
+        if financial_category:
+            conditions.append("financial_category = :financial_category")
+            params["financial_category"] = financial_category
+        if branch_code:
+            conditions.append("branch_code = :branch_code")
+            params["branch_code"] = branch_code
+        if from_date:
+            conditions.append("date_ad >= :from_date")
+            params["from_date"] = from_date
+        if to_date:
+            conditions.append("date_ad <= :to_date")
+            params["to_date"] = to_date
+
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        select = self._build_select_clause(columns)
+        query = f"SELECT TOP {limit} {select} FROM vw_BalanceTrend{where} ORDER BY date_ad DESC, head_code"
+
+        logger.info("Fetching balance trend", metadata={"filters": params})
+        return self._execute(query, params)
+
+    # --- Ratio Snapshot ---
+
+    def get_ratio_snapshot(
+        self,
+        branch_code: str | None = None,
+        date_ad: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> list[dict[str, Any]]:
+        """Retrieve pre-computed financial ratios."""
+        self._validate_branch_code(branch_code)
+        self._validate_date(date_ad)
+        self._validate_date(from_date)
+        self._validate_date(to_date)
+        limit = self._clamp_limit(limit)
+
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
+
+        if branch_code:
+            conditions.append("branch_code = :branch_code")
+            params["branch_code"] = branch_code
+        if date_ad:
+            conditions.append("date_ad = :date_ad")
+            params["date_ad"] = date_ad
+        if from_date:
+            conditions.append("date_ad >= :from_date")
+            params["from_date"] = from_date
+        if to_date:
+            conditions.append("date_ad <= :to_date")
+            params["to_date"] = to_date
+
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        query = f"SELECT TOP {limit} * FROM vw_RatioSnapshot{where} ORDER BY date_ad DESC"
+
+        logger.info("Fetching ratio snapshot", metadata={"filters": params})
+        return self._execute(query, params)
+
+    # --- Anomalies ---
+
+    def get_anomalies(
+        self,
+        date_ad: str | None = None,
+        financial_category: str | None = None,
+        branch_code: str | None = None,
+        min_zscore: float = 2.0,
+        limit: int = DEFAULT_LIMIT,
+    ) -> list[dict[str, Any]]:
+        """Retrieve account heads with statistical anomalies."""
+        self._validate_date(date_ad)
+        self._validate_branch_code(branch_code)
+        limit = self._clamp_limit(limit)
+
+        conditions: list[str] = ["ABS(zscore_30d) >= :min_zscore"]
+        params: dict[str, Any] = {"min_zscore": min_zscore}
+
+        if date_ad:
+            conditions.append("date_ad = :date_ad")
+            params["date_ad"] = date_ad
+        if financial_category:
+            conditions.append("financial_category = :financial_category")
+            params["financial_category"] = financial_category
+        if branch_code:
+            conditions.append("branch_code = :branch_code")
+            params["branch_code"] = branch_code
+
+        where = " WHERE " + " AND ".join(conditions)
+        query = f"SELECT TOP {limit} * FROM vw_Anomalies{where} ORDER BY ABS(zscore_30d) DESC"
+
+        logger.info("Fetching anomalies", metadata={"filters": params})
+        return self._execute(query, params)
+
+    # --- CAGR ---
+
+    def get_cagr(
+        self,
+        metric_name: str | None = None,
+        branch_code: str | None = None,
+        period_years: int | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> list[dict[str, Any]]:
+        """Retrieve compound annual growth rates."""
+        self._validate_branch_code(branch_code)
+        limit = self._clamp_limit(limit)
+
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
+
+        if metric_name:
+            conditions.append("metric_name = :metric_name")
+            params["metric_name"] = metric_name
+        if branch_code:
+            conditions.append("branch_code = :branch_code")
+            params["branch_code"] = branch_code
+        if period_years is not None:
+            conditions.append("period_years = :period_years")
+            params["period_years"] = period_years
+
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        query = f"SELECT TOP {limit} * FROM vw_CAGR{where} ORDER BY date_ad DESC, metric_name"
+
+        logger.info("Fetching CAGR", metadata={"filters": params})
+        return self._execute(query, params)
+
+    # --- Account Head Info ---
+
+    def get_account_head_info(
+        self,
+        head_code: str | None = None,
+        financial_category: str | None = None,
+        financial_subcategory: str | None = None,
+        is_leaf: bool | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> list[dict[str, Any]]:
+        """Retrieve account head metadata, descriptions, and hierarchy."""
+        self._validate_head_code(head_code)
+        limit = self._clamp_limit(limit)
+
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
+
+        if head_code:
+            conditions.append("head_code = :head_code")
+            params["head_code"] = head_code
+        if financial_category:
+            conditions.append("financial_category = :financial_category")
+            params["financial_category"] = financial_category
+        if financial_subcategory:
+            conditions.append("financial_subcategory = :financial_subcategory")
+            params["financial_subcategory"] = financial_subcategory
+        if is_leaf is not None:
+            conditions.append("is_leaf = :is_leaf")
+            params["is_leaf"] = 1 if is_leaf else 0
+
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        query = f"SELECT TOP {limit} * FROM DIM_ACCOUNT_HEAD{where} ORDER BY cs_sort_key"
+
+        logger.info("Fetching account head info", metadata={"filters": params})
+        return self._execute(query, params)
+
+    # --- Date Info ---
+
+    def get_date_info(
+        self,
+        date_ad: str | None = None,
+        date_bs: str | None = None,
+        fiscal_year_bs: str | None = None,
+        month_name_bs: str | None = None,
+        limit: int = DEFAULT_LIMIT,
+    ) -> list[dict[str, Any]]:
+        """Retrieve date info for BS/AD conversion and fiscal year lookup."""
+        self._validate_date(date_ad)
+        limit = self._clamp_limit(limit)
+
+        conditions: list[str] = []
+        params: dict[str, Any] = {}
+
+        if date_ad:
+            conditions.append("date_ad = :date_ad")
+            params["date_ad"] = date_ad
+        if date_bs:
+            conditions.append("date_bs = :date_bs")
+            params["date_bs"] = date_bs
+        if fiscal_year_bs:
+            conditions.append("fiscal_year_bs = :fiscal_year_bs")
+            params["fiscal_year_bs"] = fiscal_year_bs
+        if month_name_bs:
+            conditions.append("month_name_bs = :month_name_bs")
+            params["month_name_bs"] = month_name_bs
+
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        query = f"SELECT TOP {limit} * FROM DIM_DATE{where} ORDER BY date_ad DESC"
+
+        logger.info("Fetching date info", metadata={"filters": params})
+        return self._execute(query, params)

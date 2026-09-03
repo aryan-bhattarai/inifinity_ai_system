@@ -1,7 +1,6 @@
+import base64
 import json
 
-import plotly.io as pio
-import redis
 import streamlit as st
 from dotenv import load_dotenv
 
@@ -27,8 +26,8 @@ class StreamlitTokenHandler(BaseCallbackHandler):
         self.placeholder.markdown(self.text)
 
 
-st.set_page_config(page_title="INFINITY AI", page_icon="🚀", layout="wide")
-st.title("🚀 INFINITY AI - Enterprise Orchestrator")
+st.set_page_config(page_title="COPOMIS AI", page_icon="🏦", layout="wide")
+st.title("🏦 COPOMIS AI — Enterprise Analytics")
 st.markdown("---")
 
 # Initialize graph and state
@@ -56,19 +55,29 @@ for msg in st.session_state.chat_history:
     elif isinstance(msg, ToolMessage):
         with st.expander(f"✅ Data Fetched: {msg.name}"):
             try:
-                # Pretty print JSON if possible
                 parsed = json.loads(msg.content)
                 st.json(parsed)
-            except:
+            except (json.JSONDecodeError, TypeError):
                 st.write(msg.content)
 
-    elif isinstance(msg, dict) and msg.get("type") == "chart":
-        fig = pio.from_json(msg["json"])
-        st.plotly_chart(fig, width="stretch")
+    elif isinstance(msg, dict):
+        if msg.get("type") == "chart":
+            try:
+                image_bytes = base64.b64decode(msg["base64"])
+                st.image(image_bytes, caption=msg.get("title", "Chart"))
+            except Exception:
+                st.warning("Failed to render chart.")
+        elif msg.get("type") == "tag":
+            tag = msg["tag"]
+            with st.chat_message("assistant"):
+                st.markdown("---")
+                cols = st.columns(3)
+                cols[0].caption(f"**Category:** 📂 {tag.get('category', '')}")
+                cols[1].caption(f"**Intent:** 🎯 {tag.get('intent', '')}")
+                cols[2].caption(f"**Complexity:** 📊 {tag.get('complexity', '')}")
 
 # Handle New User Input
-if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
-    # Display user input
+if prompt := st.chat_input("Ask a question about the cooperative's finances..."):
     with st.chat_message("user"):
         st.write(prompt)
 
@@ -80,7 +89,7 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
         stream_handler = StreamlitTokenHandler(stream_placeholder)
 
     # Execute Graph
-    with st.spinner("Analyzing data and generating SQL..."):
+    with st.spinner("Analyzing data..."):
         try:
             config = {
                 "configurable": {
@@ -92,25 +101,22 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
                 {"user_input": prompt}, config=config
             )
 
-            # Clear the temporary streaming placeholder to avoid duplication
-            # since the new_messages loop will render the final text permanently.
+            # Clear streaming placeholder
             stream_placeholder.empty()
 
-            # The backend state returns the *pruned* memory array.
-            # We just need to extract the newly generated AI/Tool messages to show in the UI.
-            # Since the user input was exactly 1 message, everything after the user input in the final state is new for this turn.
-            # Actually, the safest way is to find the LAST HumanMessage in final_state and take everything after it.
+            # Extract new messages from this turn
             messages = final_state.get("messages", [])
             human_indices = [
                 i for i, m in enumerate(messages) if isinstance(m, HumanMessage)
             ]
             if human_indices:
-                new_messages = messages[human_indices[-1] + 1 :]
+                new_messages = messages[human_indices[-1] + 1:]
             else:
                 new_messages = []
 
             for msg in new_messages:
                 st.session_state.chat_history.append(msg)
+
                 if isinstance(msg, AIMessage):
                     if msg.content:
                         with st.chat_message("assistant"):
@@ -121,34 +127,38 @@ if prompt := st.chat_input("Ask a question about the branches or dashboard..."):
                                 st.json(tool["args"])
 
                 elif isinstance(msg, ToolMessage):
-                    with st.expander(f"✅ Data Fetched: {msg.name}"):
+                    # Check for chart in tool response
+                    if msg.content and msg.content.startswith("CHART_BASE64:"):
+                        b64_data = msg.content[len("CHART_BASE64:"):]
                         try:
-                            parsed = json.loads(msg.content)
-                            st.json(parsed)
-                        except:
-                            st.write(msg.content)
+                            image_bytes = base64.b64decode(b64_data)
+                            st.image(image_bytes)
+                            # Store in history for re-rendering
+                            st.session_state.chat_history.append(
+                                {"type": "chart", "base64": b64_data, "title": "Chart"}
+                            )
+                        except Exception:
+                            st.warning("Failed to render chart.")
+                    else:
+                        with st.expander(f"✅ Data Fetched: {msg.name}"):
+                            try:
+                                parsed = json.loads(msg.content)
+                                st.json(parsed)
+                            except (json.JSONDecodeError, TypeError):
+                                st.write(msg.content)
 
-            # Check for generated chart in Redis
-            from app.config import get_settings
-
-            try:
-                settings = get_settings()
-                r = redis.Redis.from_url(settings.REDIS_URL, decode_responses=True)
-                chart_key = "chart_output:streamlit_user"
-                chart_json = r.get(chart_key)
-                if chart_json:
-                    r.delete(chart_key)  # Clean up immediately
-
-                    # Store it in session state history so it persists across rerenders
-                    st.session_state.chat_history.append(
-                        {"type": "chart", "json": chart_json}
-                    )
-
-                    # Render it immediately
-                    fig = pio.from_json(chart_json)
-                    st.plotly_chart(fig, width="stretch")
-            except Exception as e:
-                st.error(f"Failed to load chart from Redis: {e}")
+            # Display query tag if available
+            query_tag = final_state.get("query_tag")
+            if query_tag:
+                st.session_state.chat_history.append(
+                    {"type": "tag", "tag": query_tag}
+                )
+                with st.chat_message("assistant"):
+                    st.markdown("---")
+                    cols = st.columns(3)
+                    cols[0].caption(f"**Category:** 📂 {query_tag.get('category', '')}")
+                    cols[1].caption(f"**Intent:** 🎯 {query_tag.get('intent', '')}")
+                    cols[2].caption(f"**Complexity:** 📊 {query_tag.get('complexity', '')}")
 
         except Exception as e:
             st.error(f"Execution Error: {e}")

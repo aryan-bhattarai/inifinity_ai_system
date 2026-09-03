@@ -19,4 +19,4 @@ sqlparse
 tiktoken
 grpcio
 grpcio-tools
-plotly
+matplotlib

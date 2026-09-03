@@ -6,33 +6,31 @@ from langchain_core.messages import BaseMessage
 
 
 class AgentState(TypedDict):
-    """
-    Represents the state of our LangGraph agent as it moves through the nodes.
-    """
+    """State for the COPOMIS analytical agent graph."""
 
-    # The conversational history and internal scratchpad
+    # Conversation history
     messages: Annotated[Sequence[BaseMessage], operator.add]
 
-    # The initial raw input from the user (before graph starts)
+    # Raw user input
     user_input: str
 
-    # The original sanitized user query
-    # user_query: str
+    # Intent classification (set by intent_classifier_node)
+    intent: str
+    category: str
+    subcategory: str
+    route: str
+    required_metrics: list[str]
+    time_dimension: str
+    is_answerable: bool
 
-    # Counter to track how many times the LLM has retried tool calls
+    # Execution tracking
     tool_retries: int
 
-    # Future: Processed data for KPIs, trends, etc.
-    analytics_payload: dict[str, Any]
+    # Response classification tag (set by response_tagger_node)
+    query_tag: dict[str, Any]
 
-    # Future: Configuration JSON for UI rendering (e.g. Chart.js)
-    visualization_payload: dict[str, Any]
-
-    # The final sanitized output string ready for the user
+    # Final output
     final_output: str
 
-    # Set if LLM Guard detects an injection or BanCode
+    # Security
     security_violation: str
-
-    # Optional context or compressed data from API responses
-    context: str
