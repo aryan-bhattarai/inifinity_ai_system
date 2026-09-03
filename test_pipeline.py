@@ -52,11 +52,11 @@ def run_test():
 
     # Step 3: Run 3 questions through the full pipeline
     test_questions = [
-        "Show me the 30-day trend for regular saving deposits in September 2024",
+        "Compare the Total Loans across all branches on October 15, 2024",
     ]
 
     print("\n[3/4] Running full pipeline with test question...")
-    config = {"configurable": {"thread_id": "smoke_test_multi_exec_8"}}
+    config = {"configurable": {"thread_id": "smoke_test_multi_exec_10"}}
 
     for i, question in enumerate(test_questions, 1):
         print(f"\n  --- Question {i}: \"{question}\" ---")

@@ -21,8 +21,15 @@ def response_tagger_node(state: AgentState) -> dict[str, Any]:
     # Determine response type
     response_type = _determine_response_type(intent, subcategory)
 
-    # Determine suggested chart
-    suggested_chart = _determine_chart_type(intent, subcategory, category)
+    # Route-based deterministic charting
+    route = state.get("route", "")
+    chart_mapping = {
+        "trend_executor": "line",
+        "comparison_executor": "bar",
+        "anomaly_executor": "scatter",
+        "report_orchestrator": "line"
+    }
+    suggested_chart = chart_mapping.get(route, "none")
 
     query_tag = {
         "category": category,
@@ -86,21 +93,3 @@ def _determine_response_type(intent: str, subcategory: str) -> str:
     return mapping.get(intent, "Narrative")
 
 
-def _determine_chart_type(intent: str, subcategory: str, category: str) -> str:
-    """Suggest an appropriate chart type for the response."""
-    if "Composition" in subcategory or "Mix" in subcategory:
-        return "Pie"
-
-    if intent == "Trend" or "Trend" in subcategory or "Historical" in category or "Seasonality" in subcategory:
-        return "Line"
-
-    if "Day-on-Day" in subcategory or "Month-on-Month" in subcategory:
-        return "Column"
-
-    if "Ranking" in subcategory or "Top" in subcategory or "Largest" in subcategory:
-        return "Bar"
-
-    if intent == "Report":
-        return "Mixed"
-
-    return "None"

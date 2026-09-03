@@ -12,7 +12,7 @@ def graphing_node(state: AgentState) -> dict[str, Any]:
     query_tag = state.get("query_tag", {})
     suggested_chart = query_tag.get("suggested_chart", "None")
     
-    if suggested_chart == "None" or not suggested_chart:
+    if suggested_chart.lower() == "none" or not suggested_chart:
         return {}
 
     messages = state.get("messages", [])
