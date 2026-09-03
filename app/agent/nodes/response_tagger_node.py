@@ -21,15 +21,8 @@ def response_tagger_node(state: AgentState) -> dict[str, Any]:
     # Determine response type
     response_type = _determine_response_type(intent, subcategory)
 
-    # Route-based deterministic charting
-    route = state.get("route", "")
-    chart_mapping = {
-        "trend_executor": "line",
-        "comparison_executor": "bar",
-        "anomaly_executor": "scatter",
-        "report_orchestrator": "line"
-    }
-    suggested_chart = chart_mapping.get(route, "none")
+    # Fetch LLM-determined suggested chart from state
+    suggested_chart = state.get("suggested_chart", "none")
 
     query_tag = {
         "category": category,

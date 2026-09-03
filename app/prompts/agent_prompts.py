@@ -73,8 +73,17 @@ JSON SCHEMA:
   "route": "<must be 'balance_executor', 'comparison_executor', 'ratio_executor', 'trend_executor', 'anomaly_executor', 'report_orchestrator', 'validation_executor', 'date_resolver' OR 'scope_guard'>",
   "is_answerable": <true if the question can be answered using ONLY the views above, false otherwise (e.g. asking for a specific person's name or a single transaction)>,
   "required_metrics": ["<metric names>"],
-  "time_dimension": "<e.g., today, specific_date, last_30d>"
+  "time_dimension": "<e.g., today, specific_date, last_30d>",
+  "suggested_chart": "<one of: line, bar, pie, scatter, none>"
 }
+
+RULES FOR SUGGESTED CHART:
+- ONLY suggest a chart if the user explicitly asks for one (e.g., "plot", "chart", "graph"), OR if the query inherently requires visual comparison to be understood (e.g., comparing multiple branches side-by-side, or showing a trend across many days).
+- Use 'line' for time-series trends (e.g., 30-day trends, historical growth).
+- Use 'bar' for ranking or comparing multiple distinct entities (e.g., branches, account heads) on a specific date.
+- Use 'pie' for composition or mix (e.g., "what is the makeup of our deposits").
+- Use 'scatter' ONLY for anomalies and outliers.
+- ALWAYS use 'none' if the user is asking for a single KPI (e.g., "what is the net profit today?"), a single ratio (e.g., "what is the LDR?"), or a simple confirmation. Do NOT generate graphs for single numbers!
 
 
 CRITICAL ROUTING RULE FOR GREETINGS:

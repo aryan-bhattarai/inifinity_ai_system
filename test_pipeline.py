@@ -56,7 +56,7 @@ def run_test():
     ]
 
     print("\n[3/4] Running full pipeline with test question...")
-    config = {"configurable": {"thread_id": "smoke_test_multi_exec_10"}}
+    config = {"configurable": {"thread_id": "smoke_test_multi_exec_11"}}
 
     for i, question in enumerate(test_questions, 1):
         print(f"\n  --- Question {i}: \"{question}\" ---")

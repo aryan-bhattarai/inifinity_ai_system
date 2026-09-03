@@ -66,6 +66,7 @@ def intent_classifier_node(state: AgentState) -> dict[str, Any]:
             "required_metrics": parsed.get("required_metrics", []),
             "time_dimension": parsed.get("time_dimension", "today"),
             "is_answerable": parsed.get("is_answerable", True),
+            "suggested_chart": parsed.get("suggested_chart", "none"),
         }
 
     except Exception as e:
@@ -79,4 +80,5 @@ def intent_classifier_node(state: AgentState) -> dict[str, Any]:
             "required_metrics": [],
             "time_dimension": "today",
             "is_answerable": True,
+            "suggested_chart": "none",
         }
