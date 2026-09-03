@@ -91,7 +91,7 @@ def _determine_chart_type(intent: str, subcategory: str, category: str) -> str:
     if "Composition" in subcategory or "Mix" in subcategory:
         return "Pie"
 
-    if "Trend" in subcategory or "Historical" in category or "Seasonality" in subcategory:
+    if intent == "Trend" or "Trend" in subcategory or "Historical" in category or "Seasonality" in subcategory:
         return "Line"
 
     if "Day-on-Day" in subcategory or "Month-on-Month" in subcategory:

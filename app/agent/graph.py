@@ -4,6 +4,7 @@ from langchain_core.messages import ToolMessage
 from langgraph.graph import END, StateGraph
 
 from app.agent.nodes.graceful_fallback_node import graceful_fallback_node
+from app.agent.nodes.graphing_node import graphing_node
 from app.agent.nodes.intent_classifier_node import intent_classifier_node
 from app.agent.nodes.load_memory_node import load_memory_node
 from app.agent.nodes.output_sanitization_node import output_sanitization_node
@@ -122,6 +123,7 @@ def build_graph() -> StateGraph:
     workflow.add_node("result_validator_node", result_validator_node)
     workflow.add_node("presenter_node", presenter_node)
     workflow.add_node("response_tagger_node", response_tagger_node)
+    workflow.add_node("graphing_node", graphing_node)
     workflow.add_node("output_sanitization_node", output_sanitization_node)
     workflow.add_node("graceful_fallback_node", graceful_fallback_node)
     workflow.add_node("security_fallback_node", security_fallback_node)
@@ -144,7 +146,8 @@ def build_graph() -> StateGraph:
     workflow.add_edge("presenter_node", "response_tagger_node")
     workflow.add_edge("scope_guard_node", "response_tagger_node")
     workflow.add_edge("conversational_node", "response_tagger_node")
-    workflow.add_edge("response_tagger_node", "output_sanitization_node")
+    workflow.add_edge("response_tagger_node", "graphing_node")
+    workflow.add_edge("graphing_node", "output_sanitization_node")
     workflow.add_conditional_edges("output_sanitization_node", check_output_security)
 
     workflow.add_edge("graceful_fallback_node", "save_memory_node")

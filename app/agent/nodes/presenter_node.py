@@ -61,7 +61,8 @@ def presenter_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
                 invoke_config["callbacks"] = [cb]
 
             response = presenter_client.invoke(final_messages, config=invoke_config)
-            last_msg.content = response.content
+            from langchain_core.messages import AIMessage
+            return {"messages": [AIMessage(content=response.content)]}
 
         except Exception as e:
             logger.error(f"Presenter Node failed: {e}")
