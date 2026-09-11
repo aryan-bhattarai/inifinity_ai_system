@@ -74,6 +74,12 @@ class AnomalyInput(BaseModel):
     date: str | None = Field(
         default=None, description="Exact date (YYYY-MM-DD). Null=latest."
     )
+    from_date: str | None = Field(
+        default=None, description="Start date (YYYY-MM-DD) for a range."
+    )
+    to_date: str | None = Field(
+        default=None, description="End date (YYYY-MM-DD) for a range."
+    )
     financial_category: str | None = Field(
         default=None, description="Filter by: 'ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'."
     )
@@ -146,6 +152,8 @@ def get_metric_snapshot(
     """
     Fetch pre-computed composite metric values with day/month/year changes already calculated.
     Returns: metric_value, chg_day_abs/pct, chg_month_abs/pct, chg_yoy_abs/pct, chg_fytd_abs/pct.
+    When branch_code is omitted, returns AGGREGATED organization-wide totals (summed across all branches).
+    When branch_code is specified (e.g. '001'), returns data for that specific branch only.
     Available metrics: Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit.
     """
     service = CopomisDataService()
@@ -215,6 +223,8 @@ def get_ratio_snapshot(
 @tool("get_anomalies", args_schema=AnomalyInput)
 def get_anomalies(
     date: str | None = None,
+    from_date: str | None = None,
+    to_date: str | None = None,
     financial_category: str | None = None,
     branch_code: str | None = None,
     min_zscore: float = 2.0,
@@ -227,6 +237,8 @@ def get_anomalies(
     try:
         rows = service.get_anomalies(
             date_ad=date,
+            from_date=from_date,
+            to_date=to_date,
             financial_category=financial_category,
             branch_code=branch_code,
             min_zscore=min_zscore,

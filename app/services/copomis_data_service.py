@@ -11,7 +11,7 @@ logger = ConsoleLogger(name="COPOMIS_Data_Service")
 # Input validation patterns
 _BRANCH_CODE_PATTERN = re.compile(r"^[A-Za-z0-9]{1,10}$")
 _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_HEAD_CODE_PATTERN = re.compile(r"^[A-Za-z0-9.]{1,20}$")
+_HEAD_CODE_PATTERN = re.compile(r"^[A-Za-z0-9.%]{1,20}$")
 
 
 class CopomisDataService:
@@ -79,7 +79,12 @@ class CopomisDataService:
         columns: list[str] | None = None,
         limit: int = DEFAULT_LIMIT,
     ) -> list[dict[str, Any]]:
-        """Retrieve pre-computed composite metrics with day/month/year changes."""
+        """Retrieve pre-computed composite metrics with day/month/year changes.
+
+        When branch_code is provided, returns per-branch data.
+        When branch_code is None, aggregates (SUM) across all branches
+        to return organization-wide totals.
+        """
         self._validate_branch_code(branch_code)
         self._validate_date(date_ad)
         self._validate_date(from_date)
@@ -92,9 +97,6 @@ class CopomisDataService:
         if metric_name:
             conditions.append("metric_name = :metric_name")
             params["metric_name"] = metric_name
-        if branch_code:
-            conditions.append("branch_code = :branch_code")
-            params["branch_code"] = branch_code
         if date_ad:
             conditions.append("date_ad = :date_ad")
             params["date_ad"] = date_ad
@@ -105,9 +107,39 @@ class CopomisDataService:
             conditions.append("date_ad <= :to_date")
             params["to_date"] = to_date
 
-        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        select = self._build_select_clause(columns)
-        query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC"
+        if branch_code:
+            # Branch-specific: return raw per-branch data
+            conditions.append("branch_code = :branch_code")
+            params["branch_code"] = branch_code
+            where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+            select = self._build_select_clause(columns)
+            query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC"
+        else:
+            # Organization-wide: aggregate across all branches
+            where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+            query = f"""SELECT TOP {limit}
+                date_ad, date_bs, fiscal_year_bs, month_name_bs,
+                metric_name,
+                SUM(metric_value) AS metric_value,
+                SUM(chg_day_abs) AS chg_day_abs,
+                CASE WHEN SUM(metric_value) - SUM(chg_day_abs) != 0
+                     THEN CAST(SUM(chg_day_abs) * 100.0 / (SUM(metric_value) - SUM(chg_day_abs)) AS DECIMAL(18,4))
+                     ELSE NULL END AS chg_day_pct,
+                SUM(chg_month_abs) AS chg_month_abs,
+                CASE WHEN SUM(metric_value) - SUM(chg_month_abs) != 0
+                     THEN CAST(SUM(chg_month_abs) * 100.0 / (SUM(metric_value) - SUM(chg_month_abs)) AS DECIMAL(18,4))
+                     ELSE NULL END AS chg_month_pct,
+                SUM(chg_yoy_abs) AS chg_yoy_abs,
+                CASE WHEN SUM(metric_value) - SUM(chg_yoy_abs) != 0
+                     THEN CAST(SUM(chg_yoy_abs) * 100.0 / (SUM(metric_value) - SUM(chg_yoy_abs)) AS DECIMAL(18,4))
+                     ELSE NULL END AS chg_yoy_pct,
+                SUM(chg_fytd_abs) AS chg_fytd_abs,
+                CASE WHEN SUM(metric_value) - SUM(chg_fytd_abs) != 0
+                     THEN CAST(SUM(chg_fytd_abs) * 100.0 / (SUM(metric_value) - SUM(chg_fytd_abs)) AS DECIMAL(18,4))
+                     ELSE NULL END AS chg_fytd_pct
+            FROM vw_MetricSnapshot{where}
+            GROUP BY date_ad, date_bs, fiscal_year_bs, month_name_bs, metric_name
+            ORDER BY date_ad DESC"""
 
         logger.info("Fetching metric snapshot", metadata={"filters": params})
         return self._execute(query, params)
@@ -204,6 +236,8 @@ class CopomisDataService:
     def get_anomalies(
         self,
         date_ad: str | None = None,
+        from_date: str | None = None,
+        to_date: str | None = None,
         financial_category: str | None = None,
         branch_code: str | None = None,
         min_zscore: float = 2.0,
@@ -211,6 +245,8 @@ class CopomisDataService:
     ) -> list[dict[str, Any]]:
         """Retrieve account heads with statistical anomalies."""
         self._validate_date(date_ad)
+        self._validate_date(from_date)
+        self._validate_date(to_date)
         self._validate_branch_code(branch_code)
         limit = self._clamp_limit(limit)
 
@@ -220,6 +256,12 @@ class CopomisDataService:
         if date_ad:
             conditions.append("date_ad = :date_ad")
             params["date_ad"] = date_ad
+        if from_date:
+            conditions.append("date_ad >= :from_date")
+            params["from_date"] = from_date
+        if to_date:
+            conditions.append("date_ad <= :to_date")
+            params["to_date"] = to_date
         if financial_category:
             conditions.append("financial_category = :financial_category")
             params["financial_category"] = financial_category

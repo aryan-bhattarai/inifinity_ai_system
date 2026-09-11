@@ -1,9 +1,11 @@
 from typing import Any
 
 from app.agent.state import AgentState
+from app.config import get_settings
 from app.logger.console import ConsoleLogger
 
 logger = ConsoleLogger(name="LangGraph_nodes")
+MAX_RETRIES = get_settings().MAX_TOOL_RETIRES
 
 
 def result_validator_node(state: AgentState) -> dict[str, Any]:
@@ -84,7 +86,7 @@ def result_validator_node(state: AgentState) -> dict[str, Any]:
         )
 
     # If there was a tool execution error and retries remain, increment retry count
-    if execution_error and state.get("tool_retries", 0) < 2:
+    if execution_error and state.get("tool_retries", 0) < MAX_RETRIES:
         return {
             "tool_retries": state.get("tool_retries", 0) + 1,
         }

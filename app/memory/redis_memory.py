@@ -35,7 +35,7 @@ class RedisShortTermMemory(ShortTermMemory):
         self.logger = logger or ConsoleLogger("REDIS_MEMORY")
 
     def _get_key(self, thread_id: str) -> str:
-        return "memory:short_term:{thread_id}"
+        return f"memory:short_term:{thread_id}"
 
     def _get_prune_messages(self, messages: list):
         human_count = 0
@@ -78,9 +78,8 @@ class RedisShortTermMemory(ShortTermMemory):
             # Keeping the raw database JSON from past turns will instantly blow up the Groq 6000 TPM limit.
             filtered_messages = []
             for m in pruned_messages:
-                if (
-                    isinstance(m, HumanMessage)
-                    or isinstance(m, AIMessage)
+                if isinstance(m, HumanMessage) or (
+                    isinstance(m, AIMessage)
                     and not getattr(m, "tool_calls", None)
                 ):
                     filtered_messages.append(m)

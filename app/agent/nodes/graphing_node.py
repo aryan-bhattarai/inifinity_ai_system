@@ -56,15 +56,34 @@ def graphing_node(state: AgentState) -> dict[str, Any]:
                 x_label = "Date"
                 
             # Determine Y axis
-            y_keys = ["metric_value", "bal_current", "avg_30d", "ratio_value", "cagr_pct"]
+            # Determine Y axis — priority columns first, then fallback to any numeric column
+            priority_keys = ["metric_value", "bal_current", "cagr_pct"]
+            skip_keys = {
+                "date_ad", "date_bs", "fiscal_year_bs", "month_name_bs",
+                "head_code", "head_name_clean", "financial_category",
+                "branch_name", "branch_code", "metric_name",
+                "anomaly_type", "trend_direction_30d",
+                "is_12m_high", "is_12m_low", "period_years",
+                "date_id", "branch_id", "account_head_id",
+            }
             y_val = 0
-            for k in y_keys:
+            y_found = False
+            for k in priority_keys:
                 if k in row and row[k] is not None:
                     try:
                         y_val = float(row[k])
+                        y_found = True
                         break
                     except (ValueError, TypeError):
                         pass
+            if not y_found:
+                for k, v in row.items():
+                    if k not in skip_keys and v is not None:
+                        try:
+                            y_val = float(v)
+                            break
+                        except (ValueError, TypeError):
+                            pass
                         
             series_map[name]["x"].append(x_val)
             series_map[name]["y"].append(y_val)

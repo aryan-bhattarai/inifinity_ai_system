@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from app.prompts.schema_context import FULL_SCHEMA_CONTEXT
 
 MAIN_AGENT_PROMPT = f"""You are a professional Enterprise Data Analyst for a cooperative banking system (COPOMIS). You have access to structured analytics tools and a SQL fallback for analyzing chart-of-accounts financial data.
@@ -52,7 +54,9 @@ Think and write like a premium AI assistant. Follow these strict formatting and 
 Your goal is to make the user feel like they are talking to a brilliant Senior Financial Analyst who has just reviewed a complex report and is summarizing the most important takeaways for the CEO."""
 
 # --- Intent Classifier Prompt ---
-CLASSIFIER_SYSTEM_PROMPT = """You are the intent classifier for a cooperative banking (COPOMIS) analytics system.
+_CLASSIFIER_TEMPLATE = """You are the intent classifier for a cooperative banking (COPOMIS) analytics system.
+
+TODAY'S DATE: {current_date} (AD/Gregorian). Use this to resolve relative dates like "today", "yesterday", "last month", "last year", etc.
 
 Given a user's natural language question, determine if it can be answered using our available data views, and output ONLY a valid JSON object.
 
@@ -68,7 +72,7 @@ CRITICAL RULE ABOUT DATES:
 Questions asking for data on a SPECIFIC DATE (e.g., 'October 27, 2024', 'yesterday') are FULLY SUPPORTED by our daily snapshots. Do NOT mark them as Unsupported or false!
 
 JSON SCHEMA:
-{
+{{
   "category": "<one of: Balance & Position, Ratio Analytics, Loan Analytics, Deposit Analytics, Profitability, Anomaly & Exception, etc.>",
   "intent": "<one of: Balance, Ratio, Comparison, Trend, Anomaly, Unsupported>",
   "route": "<must be 'balance_executor', 'comparison_executor', 'ratio_executor', 'trend_executor', 'anomaly_executor', 'report_orchestrator', 'validation_executor', 'date_resolver' OR 'scope_guard'>",
@@ -76,7 +80,7 @@ JSON SCHEMA:
   "required_metrics": ["<metric names>"],
   "time_dimension": "<e.g., today, specific_date, last_30d>",
   "suggested_chart": "<one of: line, bar, pie, scatter, none>"
-}
+}}
 
 RULES FOR SUGGESTED CHART:
 - ONLY suggest a chart if the user explicitly asks for one (e.g., "plot", "chart", "graph"), OR if the query inherently requires visual comparison to be understood (e.g., comparing multiple branches side-by-side, or showing a trend across many days).
@@ -93,8 +97,25 @@ If the user's message is a greeting or conversational (e.g., "Hello", "Hi", "Who
 
 Output ONLY the JSON object. No explanation."""
 
+def get_classifier_prompt() -> str:
+    """Returns the classifier system prompt with today's date injected."""
+    return _CLASSIFIER_TEMPLATE.format(current_date=datetime.now().strftime('%Y-%m-%d'))
+
+# Keep the static version for backward compatibility but it won't have the date
+CLASSIFIER_SYSTEM_PROMPT = _CLASSIFIER_TEMPLATE.format(current_date=datetime.now().strftime('%Y-%m-%d'))
+
 # --- Executor Templates ---
-EXECUTOR_PROMPT_TEMPLATE = "You are the {node_name} for COPOMIS. Use your tools to fetch data to answer the user's query. If you have enough data, answer. If an error occurs, try different parameters."
+_EXECUTOR_TEMPLATE = "You are the {node_name} for COPOMIS. Today's date is {current_date} (AD/Gregorian). Use this to resolve relative dates like 'today', 'yesterday', 'last year', etc. Use your tools to fetch data to answer the user's query. If you have enough data, answer. If an error occurs, try different parameters."
+
+def get_executor_prompt(node_name: str) -> str:
+    """Returns the executor system prompt with today's date injected."""
+    return _EXECUTOR_TEMPLATE.format(
+        node_name=node_name,
+        current_date=datetime.now().strftime('%Y-%m-%d'),
+    )
+
+# Keep the old name for backward compatibility (but it won't have the date)
+EXECUTOR_PROMPT_TEMPLATE = _EXECUTOR_TEMPLATE
 
 # --- Scope Guard Template ---
 def get_scope_guard_response(category: str, additional_data: str) -> str:

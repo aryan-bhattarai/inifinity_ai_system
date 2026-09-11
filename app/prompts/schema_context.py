@@ -10,13 +10,13 @@ VIEW_SCHEMAS = """AVAILABLE DATABASE VIEWS:
    Available metrics: Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit
 
 2. vw_BalanceTrend — Individual account head balances with rolling statistics
-   Columns: date_ad, date_bs, fiscal_year_bs, head_code, head_name_clean, financial_category (ASSET/LIABILITY/EQUITY/INCOME/EXPENSE), branch_name, bal_current (decimal), avg_30d, avg_90d, zscore_30d, trend_direction_30d (UP/DOWN/FLAT), trend_slope_30d, is_12m_high (bit), is_12m_low (bit)
+   Columns: date_ad, date_bs, fiscal_year_bs, head_code, head_name_clean, financial_category (ASSET/LIABILITY/EQUITY/INCOME/EXPENSE), branch_name, branch_code, bal_current (decimal), avg_30d, avg_90d, zscore_30d, trend_direction_30d (UP/DOWN/FLAT), trend_slope_30d, is_12m_high (bit), is_12m_low (bit)
 
 3. vw_RatioSnapshot — Pre-computed financial ratios
    Columns: date_ad, date_bs, fiscal_year_bs, branch_name, loan_to_deposit, liquid_assets_to_deposit, borrowing_to_deposit, loan_to_assets, investment_to_assets, borrowing_to_assets, expense_to_income, staff_expense_ratio, interest_income_ratio, cash_to_deposit, net_interest_income
 
 4. vw_Anomalies — Pre-filtered anomalous account heads
-   Columns: date_ad, head_code, head_name_clean, financial_category, branch_name, bal_current, avg_30d, zscore_30d, is_12m_high, is_12m_low, coeff_of_variation_30d, anomaly_type (STATISTICAL_OUTLIER/12M_HIGH/12M_LOW)
+   Columns: date_ad, head_code, head_name_clean, financial_category, branch_name, branch_code, bal_current, avg_30d, zscore_30d, is_12m_high, is_12m_low, coeff_of_variation_30d, anomaly_type (STATISTICAL_OUTLIER/12M_HIGH/12M_LOW)
 
 5. vw_CAGR — Multi-year compound annual growth rates
    Columns: date_ad, metric_name, branch_name, period_years (1/3/5/10), beginning_value, ending_value, cagr_pct"""

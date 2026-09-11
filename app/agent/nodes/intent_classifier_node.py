@@ -6,7 +6,7 @@ from app.agent.state import AgentState
 from app.config import get_settings
 from app.llm.factory import LLMFactory
 from app.logger.console import ConsoleLogger
-from app.prompts.agent_prompts import CLASSIFIER_SYSTEM_PROMPT
+from app.prompts.agent_prompts import get_classifier_prompt
 
 logger = ConsoleLogger(name="LangGraph_nodes")
 settings = get_settings()
@@ -34,7 +34,7 @@ def intent_classifier_node(state: AgentState) -> dict[str, Any]:
         )
 
         response = classifier_client.invoke([
-            SystemMessage(content=CLASSIFIER_SYSTEM_PROMPT),
+            SystemMessage(content=get_classifier_prompt()),
             {"role": "user", "content": user_input},
         ])
 
