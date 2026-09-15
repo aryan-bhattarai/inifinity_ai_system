@@ -67,18 +67,18 @@ def route_from_validator(state: AgentState) -> str:
     route = state.get("route", "")
     
     if messages and isinstance(messages[-1], ToolMessage):
-        content_str = messages[-1].content
-        if "error" in content_str.lower():
-            if route == "ratio_executor": return "ratio_executor_node"
-            if route == "trend_executor": return "trend_executor_node"
-            if route == "anomaly_executor": return "anomaly_executor_node"
-            if route == "comparison_executor": return "comparison_executor_node"
-            if route == "report_orchestrator": return "report_orchestrator_node"
-            if route == "validation_executor": return "validation_executor_node"
-            if route == "date_resolver": return "date_resolver_node"
-            return "balance_executor_node"
-        else:
-            if route == "date_resolver": return "date_resolver_node"
+        # content_str = messages[-1].content
+        # if "error" in content_str.lower():
+        if route == "ratio_executor": return "ratio_executor_node"
+        if route == "trend_executor": return "trend_executor_node"
+        if route == "anomaly_executor": return "anomaly_executor_node"
+        if route == "comparison_executor": return "comparison_executor_node"
+        if route == "report_orchestrator": return "report_orchestrator_node"
+        if route == "validation_executor": return "validation_executor_node"
+        if route == "date_resolver": return "date_resolver_node"
+        if route == "date_resolver": return "date_resolver_node"
+        return "balance_executor_node"
+        # else:
     return "presenter_node"
 
 def route_from_date_resolver(state: AgentState) -> str:

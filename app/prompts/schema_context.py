@@ -16,10 +16,7 @@ VIEW_SCHEMAS = """AVAILABLE DATABASE VIEWS:
    Columns: date_ad, date_bs, fiscal_year_bs, branch_name, loan_to_deposit, liquid_assets_to_deposit, borrowing_to_deposit, loan_to_assets, investment_to_assets, borrowing_to_assets, expense_to_income, staff_expense_ratio, interest_income_ratio, cash_to_deposit, net_interest_income
 
 4. vw_Anomalies — Pre-filtered anomalous account heads
-   Columns: date_ad, head_code, head_name_clean, financial_category, branch_name, branch_code, bal_current, avg_30d, zscore_30d, is_12m_high, is_12m_low, coeff_of_variation_30d, anomaly_type (STATISTICAL_OUTLIER/12M_HIGH/12M_LOW)
-
-5. vw_CAGR — Multi-year compound annual growth rates
-   Columns: date_ad, metric_name, branch_name, period_years (1/3/5/10), beginning_value, ending_value, cagr_pct"""
+   Columns: date_ad, head_code, head_name_clean, financial_category, branch_name, branch_code, bal_current, avg_30d, zscore_30d, is_12m_high, is_12m_low, coeff_of_variation_30d, anomaly_type (STATISTICAL_OUTLIER/12M_HIGH/12M_LOW)"""
 
 METRIC_DEFINITIONS = """METRIC DEFINITIONS:
 - Total Deposits = Sum of Regular Saving, Optional Saving, Fixed/Recurring Saving, Child Saving (liability accounts under head 30.x)
@@ -29,7 +26,7 @@ METRIC_DEFINITIONS = """METRIC DEFINITIONS:
 - Total Expenses = All expense heads (150.x) — CUMULATIVE within fiscal year, resets at FY start
 - Net Interest Income = Interest Income (160.4 + 160.5 + 160.13) minus Interest Expense (150.9.x)
 - Net Profit = Total Income minus Total Expenses
-- Total Assets = Cash & Bank + Investments + Loans + Receivables + Fixed Assets + Other Assets
+- Total Assets = Cash & Bank + Investments + Loans + Other Assets
 - Total Liabilities = Deposits + Borrowings + Security Deposits + Payables + Other Liabilities
 - Total Equity = Share Capital + Reserves & Funds
 - Liquid Assets = Cash + Bank + eligible liquid investments (80.x + 90.x + 100.x)
