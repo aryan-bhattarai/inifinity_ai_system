@@ -20,7 +20,16 @@ def output_sanitization_node(state: AgentState) -> dict[str, Any]:
     if not messages:
         return {"final_output": ""}
 
-    last_msg = messages[-1]
+    # Find the last AIMessage (the presenter's text), ignoring any trailing ToolMessages
+    from langchain_core.messages import AIMessage
+    last_msg = None
+    for m in reversed(messages):
+        if isinstance(m, AIMessage):
+            last_msg = m
+            break
+            
+    if not last_msg:
+        return {"final_output": ""}
 
     # Find original prompt for factual consistency check
     last_human_prompt = ""

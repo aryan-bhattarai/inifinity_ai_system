@@ -104,12 +104,7 @@ def graphing_node(state: AgentState) -> dict[str, Any]:
         
         if b64_str:
             logger.info("Graphing node generated chart deterministically")
-            chart_msg = ToolMessage(
-                content=f"CHART_BASE64:{b64_str}",
-                name="graphing_engine",
-                tool_call_id="auto_chart"
-            )
-            return {"messages": [chart_msg]}
+            return {"chart_base64": b64_str}
             
     except Exception as e:
         logger.error(f"Graphing node failed deterministically: {e}")
