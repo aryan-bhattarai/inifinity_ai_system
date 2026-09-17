@@ -3,7 +3,7 @@ from langchain_core.messages import SystemMessage
 from app.agent.state import AgentState
 from app.llm.service import LLMService
 from app.logger.console import ConsoleLogger
-from app.prompts.agent_prompts import get_executor_prompt
+from app.prompts.balance_prompt import get_balance_prompt
 from app.tools.copomis_tools import get_metric_snapshot, get_date_info, get_account_info
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -12,7 +12,7 @@ def balance_executor_node(state: AgentState) -> dict[str, Any]:
     """balance_executor specifically handles balance_executor queries using primary models."""
     messages = state.get("messages", [])
     
-    sys_prompt = SystemMessage(content=get_executor_prompt("balance_executor"))
+    sys_prompt = SystemMessage(content=get_balance_prompt())
     
     # Use Primary Model (since it's an executor)
     llm_service = LLMService()

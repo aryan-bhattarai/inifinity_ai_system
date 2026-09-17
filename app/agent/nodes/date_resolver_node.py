@@ -3,7 +3,7 @@ from langchain_core.messages import SystemMessage
 from app.agent.state import AgentState
 from app.llm.service import LLMService
 from app.logger.console import ConsoleLogger
-from app.prompts.agent_prompts import get_executor_prompt
+from app.prompts.date_resolver_prompt import get_date_resolver_prompt
 from app.tools.copomis_tools import get_date_info
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -12,7 +12,7 @@ def date_resolver_node(state: AgentState) -> dict[str, Any]:
     """date_resolver specifically handles date_resolver queries using primary models."""
     messages = state.get("messages", [])
     
-    sys_prompt = SystemMessage(content=get_executor_prompt("date_resolver"))
+    sys_prompt = SystemMessage(content=get_date_resolver_prompt())
     
     # Use Primary Model (since it's an executor)
     llm_service = LLMService()
