@@ -68,6 +68,18 @@ class RatioSnapshotInput(BaseModel):
     )
 
 
+
+class MetricTrendInput(BaseModel):
+    metric_name: str = Field(description="The composite metric to fetch (e.g., 'Total Deposits', 'Total Loans')")
+    from_date: str = Field(description="Start date (AD) in YYYY-MM-DD format")
+    to_date: str = Field(description="End date (AD) in YYYY-MM-DD format")
+    branch_code: str | None = Field(default=None, description="Branch code (e.g. '001'). Omit for organization-wide totals.")
+
+class RatioTrendInput(BaseModel):
+    from_date: str = Field(description="Start date (AD) in YYYY-MM-DD format")
+    to_date: str = Field(description="End date (AD) in YYYY-MM-DD format")
+    branch_code: str | None = Field(default=None, description="Branch code (e.g. '001'). Omit for organization-wide totals.")
+
 class AnomalyInput(BaseModel):
     """Input schema for anomaly retrieval."""
 
@@ -155,6 +167,7 @@ def get_metric_snapshot(
     When branch_code is omitted, returns AGGREGATED organization-wide totals (summed across all branches).
     When branch_code is specified (e.g. '001'), returns data for that specific branch only.
     Available metrics: Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit.
+    CRITICAL: ONLY use this for these high-level aggregated KPIs.
     """
     service = CopomisDataService()
     try:
@@ -165,6 +178,9 @@ def get_metric_snapshot(
             from_date=from_date,
             to_date=to_date,
         )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch metric snapshot: {e!s}"})
@@ -182,6 +198,7 @@ def get_balance_trend(
     Fetch time-series balance data for specific account heads with rolling statistics.
     Returns: bal_current, avg_30d, avg_90d, zscore_30d, trend_direction_30d (UP/DOWN/FLAT), trend_slope_30d, is_12m_high, is_12m_low.
     Use get_account_info first to discover head_codes if needed.
+    CRITICAL: NEVER use this for aggregated KPIs (e.g., "Total Deposits" or "Total Loans"). ONLY use this when analyzing a specific granular account head (e.g., head_code 30.1).
     """
     service = CopomisDataService()
     try:
@@ -192,6 +209,9 @@ def get_balance_trend(
             from_date=from_date,
             to_date=to_date,
         )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch balance trend: {e!s}"})
@@ -215,6 +235,9 @@ def get_ratio_snapshot(
             from_date=from_date,
             to_date=to_date,
         )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch ratio snapshot: {e!s}"})
@@ -243,6 +266,9 @@ def get_anomalies(
             branch_code=branch_code,
             min_zscore=min_zscore,
         )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch anomalies: {e!s}"})
@@ -265,6 +291,9 @@ def get_cagr(
             branch_code=branch_code,
             period_years=period_years,
         )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch CAGR: {e!s}"})
@@ -287,6 +316,9 @@ def get_account_info(
             financial_category=financial_category,
             financial_subcategory=financial_subcategory,
         )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch account info: {e!s}"})
@@ -311,15 +343,73 @@ def get_date_info(
             fiscal_year_bs=fiscal_year_bs,
             month_name_bs=month_name_bs,
         )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch date info: {e!s}"})
 
 
+
+@tool("get_metric_trend", args_schema=MetricTrendInput)
+def get_metric_trend(
+    metric_name: str,
+    from_date: str,
+    to_date: str,
+    branch_code: str | None = None,
+) -> str:
+    """
+    Get daily time-series data for a composite macro metric over a date range.
+    CRITICAL: ONLY use this for high-level aggregated KPIs (e.g., Total Deposits, Total Loans, Total Assets).
+    """
+    service = CopomisDataService()
+    try:
+        rows = service.get_metric_snapshot(
+            metric_name=metric_name,
+            branch_code=branch_code,
+            from_date=from_date,
+            to_date=to_date,
+            limit=CopomisDataService.MAX_LIMIT
+        )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
+        return json.dumps(rows, default=str, indent=2)
+    except Exception as e:
+        return json.dumps({"error": f"Failed to fetch metric trend: {str(e)}"})
+
+@tool("get_ratio_trend", args_schema=RatioTrendInput)
+def get_ratio_trend(
+    from_date: str,
+    to_date: str,
+    branch_code: str | None = None,
+) -> str:
+    """
+    Get daily time-series of all financial ratios over a date range.
+    Use this for ratio trend analysis (LDR trend, expense-to-income trend, etc.).
+    """
+    service = CopomisDataService()
+    try:
+        rows = service.get_ratio_snapshot(
+            branch_code=branch_code,
+            from_date=from_date,
+            to_date=to_date,
+            limit=CopomisDataService.MAX_LIMIT
+        )
+
+        if not rows or len(rows) == 0:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
+        return json.dumps(rows, default=str, indent=2)
+    except Exception as e:
+        return json.dumps({"error": f"Failed to fetch ratio trend: {str(e)}"})
+
 # --- Exported Tool List ---
 
 copomis_tools = [
     get_metric_snapshot,
+    get_metric_trend,
+    get_ratio_trend,
     get_balance_trend,
     get_ratio_snapshot,
     get_anomalies,
