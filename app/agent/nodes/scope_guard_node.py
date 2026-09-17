@@ -4,7 +4,7 @@ from langchain_core.messages import AIMessage
 
 from app.agent.state import AgentState
 from app.logger.console import ConsoleLogger
-from app.prompts.agent_prompts import get_scope_guard_response
+from app.prompts.scope_guard_response import get_scope_guard_response
 
 logger = ConsoleLogger(name="LangGraph_nodes")
 

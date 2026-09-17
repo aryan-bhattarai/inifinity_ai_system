@@ -16,6 +16,7 @@ class AgentState(TypedDict):
     time_dimension: str
     is_answerable: bool
     suggested_chart: str
+    chart_base64: str
 
     tool_retries: int
     query_tag: dict[str, Any]

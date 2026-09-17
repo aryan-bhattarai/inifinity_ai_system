@@ -1,6 +1,6 @@
 from typing import Any
 
-from langchain_core.messages import HumanMessage
+from langchain_core.messages import HumanMessage, AIMessage
 
 from app.agent.state import AgentState
 from app.logger.console import ConsoleLogger
@@ -21,7 +21,6 @@ def output_sanitization_node(state: AgentState) -> dict[str, Any]:
         return {"final_output": ""}
 
     # Find the last AIMessage (the presenter's text), ignoring any trailing ToolMessages
-    from langchain_core.messages import AIMessage
     last_msg = None
     for m in reversed(messages):
         if isinstance(m, AIMessage):

@@ -1,4 +1,5 @@
 from datetime import datetime
+from app.services.copomis_data_service import get_dynamic_anchor_date
 
 # --- Intent Classifier Prompt ---
 _CLASSIFIER_TEMPLATE = """You are the intent classifier for a cooperative banking (COPOMIS) analytics system.
@@ -27,7 +28,7 @@ JSON SCHEMA:
   "required_metrics": ["<metric names>"],
   "time_dimension": "<e.g., today, specific_date, last_29d>",
   "suggested_chart": "<one of: line, bar, pie, scatter, none>"
-}
+}}
 
 RULES FOR SUGGESTED CHART:
 - ONLY suggest a chart if the user explicitly asks for one (e.g., "plot", "chart", "graph"), OR if the query inherently requires visual comparison to be understood (e.g., comparing multiple branches side-by-side, or showing a trend across many days).
@@ -43,14 +44,60 @@ If the user's message is a greeting or conversational (e.g., "Hello", "Hi", "Who
 "route": "conversational_node" and "is_answerable": true.
 
 SCOPE GUARD RULES:
-- Queries asking for "category breakdown" (e.g., breakdown of loans), "top N accounts", "CAGR", or "YoY growth" ARE answerable using balance/comparison executors. Do NOT route them to scope_guard.
-- ONLY route to scope_guard for individual customer details, transaction logs, loan schedules, or KYC documents.
+IMPORTANT: The following query types ARE answerable and should NOT go to scope_guard:
+- "breakdown of deposits/loans/expenses by category" -> route to 'balance_executor'
+- "top 5 income/expense heads" -> route to 'balance_executor'
+- "CAGR of any metric" -> route to 'comparison_executor'
+- "YoY growth of borrowings/investments/share capital" -> route to 'comparison_executor'
+- Any query about aggregate balances, trends, ratios, or growth rates -> route to appropriate executor
+
+ONLY route to 'scope_guard' when the query requires:
+- Individual customer/member data (e.g., "who are our top depositors?")
+- Individual transaction records (e.g., "what transactions happened today?")
+- Loan schedules or repayment details (e.g., "which loans are overdue?")
+- KYC/AML documents
+- Branch-level operational data not in financial snapshots
+- Interest rate cards or pricing data
+
+FEW-SHOT EXAMPLES:
+User: "What is the breakdown of our deposits by category?"
+{{
+  "category": "Deposit Analytics",
+  "intent": "Balance",
+  "route": "balance_executor",
+  "is_answerable": true,
+  "required_metrics": ["Deposits"],
+  "time_dimension": "today",
+  "suggested_chart": "pie"
+}}
+
+User: "Which members have expired KYC documents?"
+{{
+  "category": "Compliance",
+  "intent": "Unsupported",
+  "route": "scope_guard",
+  "is_answerable": false,
+  "required_metrics": [],
+  "time_dimension": "none",
+  "suggested_chart": "none"
+}}
+
+User: "What is the 5-year CAGR of our total assets?"
+{{
+  "category": "Balance & Position",
+  "intent": "Comparison",
+  "route": "comparison_executor",
+  "is_answerable": true,
+  "required_metrics": ["Total Assets"],
+  "time_dimension": "last_5y",
+  "suggested_chart": "none"
+}}
 
 Output ONLY the JSON object. No explanation."""
 
-def get_classifier_prompt(current_date: str = "2025-07-15") -> str:
-    """Returns the classifier system prompt with the anchor date injected."""
-    return _CLASSIFIER_TEMPLATE.format(current_date=current_date)
+def get_classifier_prompt() -> str:
+    """Returns the classifier system prompt with the dynamic anchor date injected."""
+    return _CLASSIFIER_TEMPLATE.format(current_date=get_dynamic_anchor_date())
 
 # Keep the static version for backward compatibility
 CLASSIFIER_SYSTEM_PROMPT = _CLASSIFIER_TEMPLATE.format(current_date="2025-07-15")

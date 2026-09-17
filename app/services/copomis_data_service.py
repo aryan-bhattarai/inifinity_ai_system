@@ -378,3 +378,23 @@ class CopomisDataService:
 
         logger.info("Fetching date info", metadata={"filters": params})
         return self._execute(query, params)
+
+
+from functools import lru_cache
+from datetime import datetime
+
+@lru_cache(maxsize=1)
+def get_dynamic_anchor_date() -> str:
+    """
+    Dynamically fetches the latest available date from the database.
+    Falls back to system's current date if the DB is unavailable.
+    """
+    try:
+        service = CopomisDataService()
+        # Find the max date available in the metric snapshot
+        res = service._execute("SELECT MAX(date_ad) as max_date FROM vw_MetricSnapshot")
+        if res and res[0].get("max_date"):
+            return str(res[0]["max_date"])
+    except Exception:
+        pass
+    return datetime.now().strftime('%Y-%m-%d')

@@ -14,5 +14,5 @@ SCOPE_GUARD_RESPONSE = """
 
 # --- Scope Guard Template ---
 def get_scope_guard_response(category: str, additional_data: str) -> str:
-        return SCOPE_GUARD_RESPONSE.format(category, additional_data)
+        return SCOPE_GUARD_RESPONSE.format(category=category, additional_data=additional_data)
 
