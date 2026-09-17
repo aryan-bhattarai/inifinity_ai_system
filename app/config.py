@@ -1,4 +1,8 @@
 from functools import lru_cache
+from dotenv import load_dotenv
+
+# Push .env variables into os.environ for external libraries like LangChain
+load_dotenv()
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
