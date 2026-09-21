@@ -4,7 +4,7 @@ from app.agent.state import AgentState
 from app.llm.service import LLMService
 from app.logger.console import ConsoleLogger
 from app.prompts.balance_prompt import get_balance_prompt
-from app.tools.copomis_tools import get_metric_snapshot, get_date_info, get_account_info
+from app.tools.copomis_tools import get_metric_snapshot, get_date_info, get_account_info, get_balance_trend
 
 logger = ConsoleLogger(name="LangGraph_nodes")
 
@@ -16,7 +16,7 @@ def balance_executor_node(state: AgentState) -> dict[str, Any]:
     
     # Use Primary Model (since it's an executor)
     llm_service = LLMService()
-    llm_service.bind_tools([get_metric_snapshot, get_date_info, get_account_info])
+    llm_service.bind_tools([get_metric_snapshot, get_balance_trend, get_date_info, get_account_info])
     
     response = llm_service.invoke([sys_prompt] + list(messages))
     

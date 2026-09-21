@@ -10,7 +10,7 @@ VIEW_SCHEMAS = """AVAILABLE DATABASE VIEWS:
    Available metrics: Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit
 
 2. vw_BalanceTrend — Individual account head balances with rolling statistics
-   Columns: date_ad, date_bs, fiscal_year_bs, head_code, head_name_clean, financial_category (ASSET/LIABILITY/EQUITY/INCOME/EXPENSE), branch_name, branch_code, bal_current (decimal), avg_30d, avg_90d, zscore_30d, trend_direction_30d (UP/DOWN/FLAT), trend_slope_30d, is_12m_high (bit), is_12m_low (bit)
+   Columns: date_ad, date_bs, fiscal_year_bs, head_code, head_name_clean, financial_category (ASSET/LIABILITY/EQUITY/INCOME/EXPENSE/OTHER), branch_name, branch_code, bal_current (decimal), avg_30d, avg_90d, zscore_30d, trend_direction_30d (UP/DOWN/FLAT), trend_slope_30d, is_12m_high (bit), is_12m_low (bit)
 
 3. vw_RatioSnapshot — Pre-computed financial ratios
    Columns: date_ad, date_bs, fiscal_year_bs, branch_name, loan_to_deposit, liquid_assets_to_deposit, borrowing_to_deposit, loan_to_assets, investment_to_assets, borrowing_to_assets, expense_to_income, staff_expense_ratio, interest_income_ratio, cash_to_deposit, net_interest_income
@@ -65,10 +65,17 @@ NEPAL_CALENDAR_RULES = """NEPAL CALENDAR (BIKRAM SAMBAT) RULES:
 - DIM_DATE contains the governed BS↔AD calendar mapping.
 - Always clarify to the user whether dates are BS or AD."""
 
+DATABASE_MAPPING_QUIRKS = """DATABASE MAPPING QUIRKS:
+- Deposits (Savings, Fixed, Recurring, etc.) are stored under financial_category='OTHER' (NOT 'LIABILITY').
+- Security Deposits, Payables, and Other Liabilities are also stored under financial_category='OTHER'.
+- When searching account heads, do NOT assume standard accounting categories. If unsure, search by financial_subcategory alone."""
+
 FULL_SCHEMA_CONTEXT = f"""{VIEW_SCHEMAS}
 
 {METRIC_DEFINITIONS}
 
 {STOCK_VS_FLOW_RULES}
 
-{NEPAL_CALENDAR_RULES}"""
+{NEPAL_CALENDAR_RULES}
+
+{DATABASE_MAPPING_QUIRKS}"""

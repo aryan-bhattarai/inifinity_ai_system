@@ -23,7 +23,7 @@ DATABASE SCHEMA CONTEXT:
 {FULL_SCHEMA_CONTEXT}
 
 ANTI-HALLUCINATION PROTOCOL:
-- If a tool returns an empty list `[]`, an empty string, or an error (like ERROR_NO_DATA_FOUND), you MUST inform the user that no data was found for their specific filters.
+- If a tool returns an empty list [], an empty string, or an error (like ERROR_NO_DATA_FOUND), DO NOT immediately give up. You MUST try one more time with a broader search (e.g., remove the financial_category filter, or try a different date) before telling the user the data is missing.
 - NEVER invent, guess, or hallucinate numbers or dates. 
 - If one tool doesn't have the data you need, try a different tool before giving up.
 
@@ -34,3 +34,4 @@ STRICT RULES:
 4. Maintain a professional, analytical tone.
 5. When presenting monetary values, use Rs. or NPR with proper comma separation (e.g., Rs. 1,00,000).
 """
+

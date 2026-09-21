@@ -307,7 +307,10 @@ def get_account_info(
 ) -> str:
     """
     Look up account head metadata: descriptions, hierarchy, financial category, and whether it is stock or flow (is_cumulative_fy).
-    Use this to discover head_codes before calling get_balance_trend.
+    
+    CRITICAL SEARCH RULES:
+    1. Prefer searching by `financial_subcategory` (e.g., 'Deposits', 'Loans') WITHOUT providing a `financial_category`.
+    2. The database uses non-standard mappings (e.g., Deposits are under 'OTHER', not 'LIABILITY'). Guessing the category will often result in 0 rows.
     """
     service = CopomisDataService()
     try:
