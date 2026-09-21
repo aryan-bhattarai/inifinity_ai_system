@@ -39,7 +39,7 @@ class Settings(BaseSettings):
     # Telemetry and observability configuration
     LANGCHAIN_TRACING_V2: bool = False
     LANGCHAIN_API_KEY: str = ""
-    LANGCHAIN_PROJECT: str = "production-api"
+    LANGCHAIN_PROJECT: str
 
     # Security Services
     LLM_GUARD_GRPC_URL: str = "localhost:50051"
@@ -54,6 +54,7 @@ class Settings(BaseSettings):
     CACHE_TTL_SECONDS: int = 300
     MAX_RETRIES: int = 3
     MAX_TOOL_RETIRES: int = 3
+    MAX_TOTAL_TOOL_CALLS: int = 6
 
     # Database configuration
     SQL_DIALECT: str = (

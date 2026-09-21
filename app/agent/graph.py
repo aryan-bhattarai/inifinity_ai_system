@@ -32,6 +32,7 @@ from app.agent.state import AgentState
 from app.config import get_settings
 
 MAX_RETRIES = get_settings().MAX_TOOL_RETIRES
+MAX_TOTAL_TOOL_CALLS = get_settings().MAX_TOTAL_TOOL_CALLS
 
 
 # --- Edge Functions ---
@@ -62,7 +63,13 @@ def check_executor_tools(state: AgentState) -> str:
 def route_from_validator(state: AgentState) -> str:
     messages = state.get("messages", [])
     retries = state.get("tool_retries", 0)
+    total_calls = state.get("total_tool_calls", 0)
+
+    # Hard budget: too many errors → fallback with apology
     if retries >= MAX_RETRIES: return "graceful_fallback_node"
+
+    # Hard budget: too many total calls (even successful ones) → present what we have
+    if total_calls >= MAX_TOTAL_TOOL_CALLS: return "presenter_node"
     
     route = state.get("route", "")
     

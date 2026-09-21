@@ -69,9 +69,13 @@ def result_validator_node(state: AgentState) -> dict[str, Any]:
                 all_empty = False
 
         except (json.JSONDecodeError, TypeError):
-            # Not JSON, could be a success message string
-            if content and "Error" not in content:
-                all_empty = False
+            # Not JSON, could be a success message string or an error string
+            if content:
+                if "Error" not in content and "ERROR" not in content:
+                    all_empty = False
+                else:
+                    execution_error = content
+                    validation_notes.append(f"Tool error (text): {execution_error}")
 
     if all_empty and not execution_error:
         validation_notes.append(
@@ -85,10 +89,15 @@ def result_validator_node(state: AgentState) -> dict[str, Any]:
             metadata={"notes": validation_notes},
         )
 
-    # If there was a tool execution error and retries remain, increment retry count
-    if execution_error and state.get("tool_retries", 0) < MAX_RETRIES:
+    # Always increment the total tool call counter (success or failure)
+    # This acts as an absolute budget to prevent token snowballing
+    total = state.get("total_tool_calls", 0) + 1
+
+    # If there was a tool execution error OR an empty result, also increment error retry count
+    if (execution_error or all_empty) and state.get("tool_retries", 0) < MAX_RETRIES:
         return {
             "tool_retries": state.get("tool_retries", 0) + 1,
+            "total_tool_calls": total,
         }
 
-    return {}
+    return {"total_tool_calls": total}

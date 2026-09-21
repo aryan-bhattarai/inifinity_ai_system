@@ -19,6 +19,7 @@ class AgentState(TypedDict):
     chart_base64: str
 
     tool_retries: int
+    total_tool_calls: int
     query_tag: dict[str, Any]
     final_output: str
     security_violation: str
