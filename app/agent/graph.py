@@ -163,6 +163,7 @@ def build_graph() -> StateGraph:
 
     workflow = workflow.compile()
 
-    workflow.get_graph().draw_mermaid_png(output_file_path="graph.png")
+    # Disable graph drawing to prevent mermaid.ink API timeouts
+    # workflow.get_graph().draw_mermaid_png(output_file_path="graph.png")
 
     return workflow

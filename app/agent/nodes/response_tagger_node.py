@@ -5,84 +5,36 @@ from app.logger.console import ConsoleLogger
 
 logger = ConsoleLogger(name="LangGraph_nodes")
 
+# Map route names to simple tags for the presenter/graphing nodes
+ROUTE_TO_TAG = {
+    "balance_executor": {"category": "Balance & Position", "response_type": "KPI"},
+    "trend_executor": {"category": "Trend Analysis", "response_type": "Time series + narrative"},
+    "comparison_executor": {"category": "Comparison", "response_type": "KPI + variance"},
+    "ratio_executor": {"category": "Ratio Analytics", "response_type": "KPI + trend"},
+    "anomaly_executor": {"category": "Anomaly & Exception", "response_type": "Exception table + narrative"},
+    "validation_executor": {"category": "Data Quality", "response_type": "Exception table + narrative"},
+    "report_orchestrator": {"category": "Management & Reporting", "response_type": "Narrative + KPI table"},
+    "conversational_node": {"category": "General", "response_type": "Narrative"},
+    "scope_guard": {"category": "Out of Scope", "response_type": "Explanation"},
+}
 
 def response_tagger_node(state: AgentState) -> dict[str, Any]:
     """
     Attaches a structured classification tag to the response.
-    Derives tag from intent classifier output + execution characteristics.
+    Derives category and response_type from the route (since the classifier
+    no longer outputs those fields separately).
     """
-    category = state.get("category", "Unknown")
-    subcategory = state.get("subcategory", "Unknown")
-    intent = state.get("intent", "Unknown")
-
-    # Determine complexity
-    complexity = _determine_complexity(state)
-
-    # Determine response type
-    response_type = _determine_response_type(intent, subcategory)
-
-    # Fetch LLM-determined suggested chart from state
+    route = state.get("route", "balance_executor")
     suggested_chart = state.get("suggested_chart", "none")
 
+    tag_info = ROUTE_TO_TAG.get(route, {"category": "Unknown", "response_type": "Narrative"})
+
     query_tag = {
-        "category": category,
-        "subcategory": subcategory,
-        "intent": intent,
-        "complexity": complexity,
-        "response_type": response_type,
+        "category": tag_info["category"],
+        "response_type": tag_info["response_type"],
         "suggested_chart": suggested_chart,
     }
 
     logger.info("Response tagged", metadata=query_tag)
 
-    return {"query_tag": query_tag}
-
-
-def _determine_complexity(state: AgentState) -> str:
-    """Determine query complexity based on category and characteristics."""
-    category = state.get("category", "")
-    subcategory = state.get("subcategory", "")
-
-    if category in [
-        "Management & Reporting",
-        "COPOMIS & Data Quality",
-        "Requires Additional CBS Data",
-    ]:
-        return "Advanced"
-
-    if subcategory in [
-        "CAGR",
-        "Seasonality",
-        "Volatility",
-        "Statistical Outlier",
-        "Executive Summary",
-        "CEO Briefing",
-        "Board Summary",
-    ]:
-        return "Advanced"
-
-    if category in ["Balance & Position"] and subcategory == "Current Balance":
-        return "Basic"
-
-    return "Intermediate"
-
-
-def _determine_response_type(intent: str, subcategory: str) -> str:
-    """Determine the response format type based on intent."""
-    mapping = {
-        "Balance": "KPI",
-        "Average": "KPI + trend",
-        "Comparison": "KPI + variance",
-        "Growth": "KPI + narrative",
-        "Composition": "Table + pie chart",
-        "Ratio": "KPI + trend",
-        "Trend": "Time series + narrative",
-        "Anomaly": "Exception table + narrative",
-        "Report": "Narrative + KPI table",
-        "Validation": "Exception table + narrative",
-        "Date/Period": "Table + narrative",
-        "Unsupported": "Explanation",
-    }
-    return mapping.get(intent, "Narrative")
-
-
+    return {"query_tag": query_tag, "category": tag_info["category"], "suggested_chart": suggested_chart}

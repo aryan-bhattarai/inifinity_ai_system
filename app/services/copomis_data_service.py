@@ -302,7 +302,7 @@ class CopomisDataService:
             params["period_years"] = period_years
 
         where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM vw_CAGR{where} ORDER BY date_ad DESC, metric_name"
+        query = f"SELECT TOP {limit} * FROM vw_CAGR{where} ORDER BY end_date DESC, metric_name"
 
         logger.info("Fetching CAGR", metadata={"filters": params})
         return self._execute(query, params)

@@ -1,7 +1,8 @@
 from typing import Any
+import json
 
 from langchain_core.messages import SystemMessage
-
+from langchain_core.runnables import RunnableConfig
 from app.agent.state import AgentState
 from app.config import get_settings
 from app.llm.factory import LLMFactory
@@ -11,16 +12,12 @@ from app.prompts.agent_prompts import get_classifier_prompt
 logger = ConsoleLogger(name="LangGraph_nodes")
 settings = get_settings()
 
-
-
-
-def intent_classifier_node(state: AgentState) -> dict[str, Any]:
+def intent_classifier_node(state: AgentState, config: RunnableConfig = None) -> dict[str, Any]:
     """
     Classifies the user's query intent and determines routing.
     Uses a cheap/fast model (gpt-4o-mini) for speed and cost efficiency.
+    Outputs only: route, is_answerable, suggested_chart.
     """
-    import json
-
     user_input = state.get("user_input", "")
     if not user_input:
         return {}
@@ -52,33 +49,22 @@ def intent_classifier_node(state: AgentState) -> dict[str, Any]:
         logger.info(
             "Intent classified",
             metadata={
-                "category": parsed.get("category"),
-                "intent": parsed.get("intent"),
                 "route": parsed.get("route"),
+                "is_answerable": parsed.get("is_answerable"),
             },
         )
 
         return {
-            "intent": parsed.get("intent", "Balance"),
-            "category": parsed.get("category", "Balance & Position"),
-            "subcategory": parsed.get("subcategory", ""),
-            "route": parsed.get("route", "copomis_tools"),
-            "required_metrics": parsed.get("required_metrics", []),
-            "time_dimension": parsed.get("time_dimension", "today"),
+            "route": parsed.get("route", "balance_executor"),
             "is_answerable": parsed.get("is_answerable", True),
             "suggested_chart": parsed.get("suggested_chart", "none"),
         }
 
     except Exception as e:
         logger.error(f"Intent classification failed: {e}")
-        # Default to copomis_tools route on failure
+        # Default to balance_executor route on failure
         return {
-            "intent": "Balance",
-            "category": "Balance & Position",
-            "subcategory": "Current Balance",
-            "route": "copomis_tools",
-            "required_metrics": [],
-            "time_dimension": "today",
+            "route": "balance_executor",
             "is_answerable": True,
             "suggested_chart": "none",
         }

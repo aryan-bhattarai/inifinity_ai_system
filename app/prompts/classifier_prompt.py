@@ -4,94 +4,43 @@ from app.services.copomis_data_service import get_dynamic_anchor_date
 # --- Intent Classifier Prompt ---
 _CLASSIFIER_TEMPLATE = """You are the intent classifier for a cooperative banking (COPOMIS) analytics system.
 
-TODAY'S DATE: {current_date} (AD/Gregorian). Use this to resolve relative dates like "today", "yesterday", "last month", "last year", etc.
+TODAY'S DATE: {current_date} (AD/Gregorian).
 
-Given a user's natural language question, determine if it can be answered using our available data views, and output ONLY a valid JSON object.
-
-AVAILABLE DATA VIEWS:
-0. vw_MetricSnapshot: Contains daily balances and % changes for aggregate metrics (Total Deposits, Total Loans, Cash & Bank, Net Profit, etc.) across all dates.
-1. vw_RatioSnapshot: Contains daily financial ratios (Loan-to-Deposit, Liquid Assets-to-Deposit, Expense-to-Income, etc.) across all dates.
-2. vw_BalanceTrend: Contains rolling 30d/90d averages and trends for individual account heads.
-3. vw_Anomalies: Flags statistical outliers (Z-score > 2) and 12-month highs/lows.
-4. vw_CAGR: Contains compound annual growth rates for aggregate metrics.
-
-
-CRITICAL RULE ABOUT DATES:
-Questions asking for data on a SPECIFIC DATE (e.g., 'October 26, 2024', 'yesterday') are FULLY SUPPORTED by our daily snapshots. Do NOT mark them as Unsupported or false!
-
-JSON SCHEMA:
+Given a user's natural language question, output ONLY a valid JSON object with this schema:
 {{
-  "category": "<one of: Balance & Position, Ratio Analytics, Loan Analytics, Deposit Analytics, Profitability, Anomaly & Exception, etc.>",
-  "intent": "<one of: Balance, Ratio, Comparison, Trend, Anomaly, Unsupported>",
-  "route": "<must be 'balance_executor', 'comparison_executor', 'ratio_executor', 'trend_executor', 'anomaly_executor', 'report_orchestrator', 'validation_executor', 'date_resolver', 'scope_guard', OR 'conversational_node'>",
-  "is_answerable": <true if the question can be answered using ONLY the views above, false otherwise (e.g. asking for a specific person's name or a single transaction)>,
-  "required_metrics": ["<metric names>"],
-  "time_dimension": "<e.g., today, specific_date, last_29d>",
+  "route": "<one of: balance_executor, comparison_executor, ratio_executor, trend_executor, anomaly_executor, report_orchestrator, validation_executor, scope_guard, conversational_node>",
+  "is_answerable": <true if answerable with aggregate financial data, false if requires individual customer/transaction data>,
   "suggested_chart": "<one of: line, bar, pie, scatter, none>"
 }}
 
-RULES FOR SUGGESTED CHART:
-- ONLY suggest a chart if the user explicitly asks for one (e.g., "plot", "chart", "graph"), OR if the query inherently requires visual comparison to be understood (e.g., comparing multiple branches side-by-side, or showing a trend across many days).
-- Use 'line' for time-series trends (e.g., 29-day trends, historical growth).
-- Use 'bar' for ranking or comparing multiple distinct entities (e.g., branches, account heads) on a specific date.
-- Use 'pie' for composition or mix (e.g., "what is the makeup of our deposits").
-- Use 'scatter' ONLY for anomalies and outliers.
-- ALWAYS use 'none' if the user is asking for a single KPI (e.g., "what is the net profit today?"), a single ratio (e.g., "what is the LDR?"), or a simple confirmation. Do NOT generate graphs for single numbers!
+ROUTING RULES:
+- balance_executor: Current balances, breakdowns by category, top account heads, specific-date values
+- trend_executor: Historical trends, rolling averages, time-series patterns, volatility, "how has X changed over time", biggest single-day changes
+- comparison_executor: YoY growth, CAGR, comparing two periods/branches, "how much did X grow"
+- ratio_executor: Financial ratios (CD Ratio, LDR, expense-to-income, etc.)
+- anomaly_executor: Statistical outliers, sudden spikes/drops, 12-month highs/lows, unusual activity
+- validation_executor: Data quality checks, missing data/snapshots, reconciliation, parent-child balance matching, "did not reconcile"
+- report_orchestrator: Multi-metric executive summaries, CEO briefings, comprehensive reports
+- conversational_node: Greetings, "who are you", general chat
+- scope_guard: Individual customer data, specific transactions, loan schedules, KYC/AML, interest rate cards
 
-
-CRITICAL ROUTING RULE FOR GREETINGS:
-If the user's message is a greeting or conversational (e.g., "Hello", "Hi", "Who are you?"), you MUST output EXACTLY:
-"route": "conversational_node" and "is_answerable": true.
-
-SCOPE GUARD RULES:
-IMPORTANT: The following query types ARE answerable and should NOT go to scope_guard:
-- "breakdown of deposits/loans/expenses by category" -> route to 'balance_executor'
-- "top 5 income/expense heads" -> route to 'balance_executor'
-- "CAGR of any metric" -> route to 'comparison_executor'
-- "YoY growth of borrowings/investments/share capital" -> route to 'comparison_executor'
-- Any query about aggregate balances, trends, ratios, or growth rates -> route to appropriate executor
-
-ONLY route to 'scope_guard' when the query requires:
-- Individual customer/member data (e.g., "who are our top depositors?")
-- Individual transaction records (e.g., "what transactions happened today?")
-- Loan schedules or repayment details (e.g., "which loans are overdue?")
-- KYC/AML documents
-- Branch-level operational data not in financial snapshots
-- Interest rate cards or pricing data
+CHART RULES:
+- 'none' for single KPIs, single ratios, or simple confirmations
+- 'line' for time-series trends
+- 'bar' for ranking or comparing entities
+- 'pie' for composition/mix
+- 'scatter' only for anomaly scatter plots
+- Only suggest a chart if the user explicitly asks or if multi-point visual comparison is inherently needed
 
 FEW-SHOT EXAMPLES:
 User: "What is the breakdown of our deposits by category?"
-{{
-  "category": "Deposit Analytics",
-  "intent": "Balance",
-  "route": "balance_executor",
-  "is_answerable": true,
-  "required_metrics": ["Deposits"],
-  "time_dimension": "today",
-  "suggested_chart": "pie"
-}}
+{{"route": "balance_executor", "is_answerable": true, "suggested_chart": "pie"}}
 
-User: "Which members have expired KYC documents?"
-{{
-  "category": "Compliance",
-  "intent": "Unsupported",
-  "route": "scope_guard",
-  "is_answerable": false,
-  "required_metrics": [],
-  "time_dimension": "none",
-  "suggested_chart": "none"
-}}
+User: "How much have deposits grown this fiscal year?"
+{{"route": "comparison_executor", "is_answerable": true, "suggested_chart": "none"}}
 
-User: "What is the 5-year CAGR of our total assets?"
-{{
-  "category": "Balance & Position",
-  "intent": "Comparison",
-  "route": "comparison_executor",
-  "is_answerable": true,
-  "required_metrics": ["Total Assets"],
-  "time_dimension": "last_5y",
-  "suggested_chart": "none"
-}}
+User: "Who is our highest value depositor this month?"
+{{"route": "scope_guard", "is_answerable": false, "suggested_chart": "none"}}
 
 Output ONLY the JSON object. No explanation."""
 

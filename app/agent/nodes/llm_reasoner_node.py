@@ -20,21 +20,13 @@ def llm_reasoner_node(state: AgentState) -> dict[str, Any]:
 
     from app.prompts.agent_prompts import MAIN_AGENT_PROMPT
 
-    # Inject intent context into the system prompt
-    category = state.get("category", "")
-    intent = state.get("intent", "")
-    required_metrics = state.get("required_metrics", [])
-    time_dimension = state.get("time_dimension", "")
+    # Inject routing context into the system prompt
+    route = state.get("route", "")
 
     intent_context = ""
-    if category:
+    if route:
         intent_context = (
-            f"\n\nQUERY CONTEXT (from intent classifier):\n"
-            f"- Category: {category}\n"
-            f"- Intent: {intent}\n"
-            f"- Required metrics: {', '.join(required_metrics) if required_metrics else 'None specified'}\n"
-            f"- Time dimension: {time_dimension}\n"
-            f"Use this context to guide your tool selection and response."
+            f"\n\nROUTING CONTEXT: This query was classified as '{route}'."
         )
 
     sys_prompt = SystemMessage(content=MAIN_AGENT_PROMPT + intent_context)
