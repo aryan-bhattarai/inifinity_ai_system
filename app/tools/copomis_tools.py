@@ -69,17 +69,6 @@ class RatioSnapshotInput(BaseModel):
 
 
 
-class MetricTrendInput(BaseModel):
-    metric_name: str = Field(description="The composite metric to fetch (e.g., 'Total Deposits', 'Total Loans')")
-    from_date: str = Field(description="Start date (AD) in YYYY-MM-DD format")
-    to_date: str = Field(description="End date (AD) in YYYY-MM-DD format")
-    branch_code: str | None = Field(default=None, description="Branch code (e.g. '001'). Omit for organization-wide totals.")
-
-class RatioTrendInput(BaseModel):
-    from_date: str = Field(description="Start date (AD) in YYYY-MM-DD format")
-    to_date: str = Field(description="End date (AD) in YYYY-MM-DD format")
-    branch_code: str | None = Field(default=None, description="Branch code (e.g. '001'). Omit for organization-wide totals.")
-
 class AnomalyInput(BaseModel):
     """Input schema for anomaly retrieval."""
 
@@ -162,7 +151,7 @@ def get_metric_snapshot(
     to_date: str | None = None,
 ) -> str:
     """
-    Fetch pre-computed composite metric values with day/month/year changes already calculated.
+    Fetch pre-computed composite metric values. Use `date` for a point-in-time snapshot, OR use `from_date` and `to_date` to get a time-series trend.
     Returns: metric_value, chg_day_abs/pct, chg_month_abs/pct, chg_yoy_abs/pct, chg_fytd_abs/pct.
     When branch_code is omitted, returns AGGREGATED organization-wide totals (summed across all branches).
     When branch_code is specified (e.g. '001'), returns data for that specific branch only.
@@ -225,7 +214,8 @@ def get_ratio_snapshot(
     to_date: str | None = None,
 ) -> str:
     """
-    Fetch pre-computed financial ratios: loan_to_deposit, liquid_assets_to_deposit, borrowing_to_deposit, loan_to_assets, investment_to_assets, expense_to_income, staff_expense_ratio, interest_income_ratio, cash_to_deposit, net_interest_income.
+    Fetch pre-computed financial ratios. Use `date` for point-in-time, OR use `from_date` and `to_date` for time-series trend.
+    Includes: loan_to_deposit, liquid_assets_to_deposit, borrowing_to_deposit, loan_to_assets, investment_to_assets, expense_to_income, staff_expense_ratio, interest_income_ratio, cash_to_deposit, net_interest_income.
     """
     service = CopomisDataService()
     try:
@@ -355,64 +345,10 @@ def get_date_info(
 
 
 
-@tool("get_metric_trend", args_schema=MetricTrendInput)
-def get_metric_trend(
-    metric_name: str,
-    from_date: str,
-    to_date: str,
-    branch_code: str | None = None,
-) -> str:
-    """
-    Get daily time-series data for a composite macro metric over a date range.
-    CRITICAL: ONLY use this for high-level aggregated KPIs (e.g., Total Deposits, Total Loans, Total Assets).
-    """
-    service = CopomisDataService()
-    try:
-        rows = service.get_metric_snapshot(
-            metric_name=metric_name,
-            branch_code=branch_code,
-            from_date=from_date,
-            to_date=to_date,
-            limit=CopomisDataService.MAX_LIMIT
-        )
-
-        if not rows or len(rows) == 0:
-            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
-        return json.dumps(rows, default=str, indent=2)
-    except Exception as e:
-        return json.dumps({"error": f"Failed to fetch metric trend: {str(e)}"})
-
-@tool("get_ratio_trend", args_schema=RatioTrendInput)
-def get_ratio_trend(
-    from_date: str,
-    to_date: str,
-    branch_code: str | None = None,
-) -> str:
-    """
-    Get daily time-series of all financial ratios over a date range.
-    Use this for ratio trend analysis (LDR trend, expense-to-income trend, etc.).
-    """
-    service = CopomisDataService()
-    try:
-        rows = service.get_ratio_snapshot(
-            branch_code=branch_code,
-            from_date=from_date,
-            to_date=to_date,
-            limit=CopomisDataService.MAX_LIMIT
-        )
-
-        if not rows or len(rows) == 0:
-            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
-        return json.dumps(rows, default=str, indent=2)
-    except Exception as e:
-        return json.dumps({"error": f"Failed to fetch ratio trend: {str(e)}"})
-
 # --- Exported Tool List ---
 
 copomis_tools = [
     get_metric_snapshot,
-    get_metric_trend,
-    get_ratio_trend,
     get_balance_trend,
     get_ratio_snapshot,
     get_anomalies,

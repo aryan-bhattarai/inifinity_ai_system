@@ -10,9 +10,8 @@ Today is {current_date} (AD).
 YOUR JOB: Analyze pre-computed banking ratios (CD Ratio, NPL, Liquidity Ratios, etc.).
 
 HOW TO USE YOUR TOOLS:
-1. `get_ratio_snapshot` → point-in-time ratio values.
-2. `get_ratio_trend` → how ratios evolved over time.
-3. Always provide brief context on what the ratio implies for bank health (e.g., "High CD Ratio = aggressive lending, tighter liquidity").
+1. `get_ratio_snapshot`   point-in-time ratio values (using `date`) OR how ratios evolved over time (compulsarily providing both `from_date` and `to_date`).
+2. Always provide brief context on what the ratio implies for bank health (e.g., "High CD Ratio = aggressive lending, tighter liquidity").
 
 {NEPAL_CALENDAR_RULES}
 
