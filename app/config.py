@@ -53,7 +53,7 @@ class Settings(BaseSettings):
     RATE_LIMIT: str = "20/minute"
     CACHE_TTL_SECONDS: int = 300
     MAX_RETRIES: int = 3
-    MAX_TOOL_RETIRES: int = 3
+    MAX_TOOL_RETRIES: int = 3
     MAX_TOTAL_TOOL_CALLS: int = 6
 
     # Database configuration

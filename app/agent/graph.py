@@ -31,7 +31,7 @@ from app.agent.nodes.date_resolver_node import date_resolver_node
 from app.agent.state import AgentState
 from app.config import get_settings
 
-MAX_RETRIES = get_settings().MAX_TOOL_RETIRES
+MAX_RETRIES = get_settings().MAX_TOOL_RETRIES
 MAX_TOTAL_TOOL_CALLS = get_settings().MAX_TOTAL_TOOL_CALLS
 
 

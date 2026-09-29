@@ -5,7 +5,7 @@ from app.config import get_settings
 from app.logger.console import ConsoleLogger
 
 logger = ConsoleLogger(name="LangGraph_nodes")
-MAX_RETRIES = get_settings().MAX_TOOL_RETIRES
+MAX_RETRIES = get_settings().MAX_TOOL_RETRIES
 
 
 def result_validator_node(state: AgentState) -> dict[str, Any]:
