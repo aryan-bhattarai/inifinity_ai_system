@@ -1,6 +1,7 @@
 from typing import Any
 from langchain_core.messages import SystemMessage
 from app.agent.state import AgentState
+from app.agent.utils import prune_messages
 from app.llm.service import LLMService
 from app.logger.console import ConsoleLogger
 from app.prompts.ratio_prompt import get_ratio_prompt
@@ -10,7 +11,7 @@ logger = ConsoleLogger(name="LangGraph_nodes")
 
 def ratio_executor_node(state: AgentState) -> dict[str, Any]:
     """ratio_executor specifically handles ratio_executor queries using primary models."""
-    messages = state.get("messages", [])
+    messages = prune_messages(state.get("messages", []), num_turns=2)
     
     sys_prompt = SystemMessage(content=get_ratio_prompt())
     
