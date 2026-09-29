@@ -47,6 +47,3 @@ Output ONLY the JSON object. No explanation."""
 def get_classifier_prompt() -> str:
     """Returns the classifier system prompt with the dynamic anchor date injected."""
     return _CLASSIFIER_TEMPLATE.format(current_date=get_dynamic_anchor_date())
-
-# Keep the static version for backward compatibility
-CLASSIFIER_SYSTEM_PROMPT = _CLASSIFIER_TEMPLATE.format(current_date="2025-07-15")

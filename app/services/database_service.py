@@ -44,21 +44,3 @@ class DatabaseService:
             )
             raise
 
-    def execute_query(self, query: str) -> list:
-        """
-        Executes a raw SQL query and returns the results as a list of dictionaries.
-        """
-        try:
-            with self.engine.connect() as conn:
-                result = conn.execute(text(query))
-
-                # Fetchall and convert to list of dicts
-                if result.returns_rows:
-                    rows = [dict(row._mapping) for row in result]
-                    return rows
-                return []
-        except Exception as e:
-            logger.error(
-                "Query Execution Failed", metadata={"error": str(e), "query": query}
-            )
-            raise
