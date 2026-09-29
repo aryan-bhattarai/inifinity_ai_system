@@ -380,21 +380,40 @@ class CopomisDataService:
         return self._execute(query, params)
 
 
-from functools import lru_cache
+import time
 from datetime import datetime
+from app.config import get_settings
 
-@lru_cache(maxsize=1)
+# --- Global Cache State ---
+_ANCHOR_DATE_CACHE = None
+_ANCHOR_DATE_TIMESTAMP = 0
+
 def get_dynamic_anchor_date() -> str:
     """
     Dynamically fetches the latest available date from the database.
+    Uses a time-to-live (TTL) cache to ensure long-running servers 
+    detect new daily data.
     Falls back to system's current date if the DB is unavailable.
     """
+    global _ANCHOR_DATE_CACHE, _ANCHOR_DATE_TIMESTAMP
+    
+    now = time.time()
+    ttl = get_settings().CACHE_TTL_SECONDS
+    
+    # Return cached value if it's still fresh
+    if _ANCHOR_DATE_CACHE and (now - _ANCHOR_DATE_TIMESTAMP < ttl):
+        return _ANCHOR_DATE_CACHE
+
     try:
         service = CopomisDataService()
         # Find the max date available in the metric snapshot
         res = service._execute("SELECT MAX(date_ad) as max_date FROM vw_MetricSnapshot")
         if res and res[0].get("max_date"):
-            return str(res[0]["max_date"])
+            _ANCHOR_DATE_CACHE = str(res[0]["max_date"])
+            _ANCHOR_DATE_TIMESTAMP = now
+            return _ANCHOR_DATE_CACHE
     except Exception:
         pass
+        
+    # Fallback to current date (do not cache fallback so it retries on next call)
     return datetime.now().strftime('%Y-%m-%d')
