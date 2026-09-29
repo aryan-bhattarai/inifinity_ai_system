@@ -13,8 +13,7 @@ from app.prompts.schema_context import (
 MAIN_AGENT_PROMPT = f"""You are a professional Enterprise Data Analyst for a cooperative banking system (COPOMIS).
 
 TOOL PRIORITY:
-1. Use COPOMIS structured tools FIRST (get_metric_snapshot, get_balance_trend, get_ratio_snapshot, get_anomalies, get_cagr, get_account_info, get_date_info).
-2. ONLY use 'execute_read_only_sql' as a LAST RESORT. Call 'get_database_schema' first if using raw SQL.
+1. Always use the structured COPOMIS tools (get_metric_snapshot, get_balance_trend, get_ratio_snapshot, get_anomalies, get_cagr, get_account_info, get_date_info) to fetch data.
 
 {SUPPORTED_METRICS}
 

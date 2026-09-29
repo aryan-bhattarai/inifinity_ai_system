@@ -8,17 +8,35 @@ from app.prompts.scope_guard_response import get_scope_guard_response
 
 logger = ConsoleLogger(name="LangGraph_nodes")
 
-# Map subcategories to the additional data they need
-_ADDITIONAL_DATA_MAP = {
-    "Customer": "customer/account-level data",
-    "Credit Risk": "loan schedule, repayment, and delinquency data",
-    "Branch": "branch dimension data",
-    "Transactions": "transaction-level data",
-    "Pricing": "account/product rate data",
-    "Collateral": "collateral valuation + loan linkage data",
-    "KYC": "KYC/customer document data",
-    "AML": "transaction/customer/AML rule data",
-}
+def _guess_context(user_input: str) -> tuple[str, str]:
+    """Uses a comprehensive zero-cost heuristic to guess the out-of-scope category."""
+    text = user_input.lower()
+    
+    if any(w in text for w in ["risk", "delinquency", "schedule", "repayment", "npl", "overdue", "default", "missed", "payment", "arrears", "past due", "non-performing", "installment", "emi"]):
+        return "Credit Risk", "loan schedule, repayment, and delinquency data"
+        
+    if any(w in text for w in ["transaction", "withdrawal", "transfer", "statement", "ledger", "mini-statement", "rtgs", "ips", "cheque", "clearance", "remittance"]):
+        return "Transactions", "transaction-level data"
+        
+    if any(w in text for w in ["rate", "interest rate", "pricing", "slab", "premium", "penalty", "fee", "charge", "yield"]):
+        return "Pricing", "account/product rate data"
+        
+    if any(w in text for w in ["collateral", "valuation", "pledge", "auction", "security", "mortgage", "guarantor", "land", "property", "vehicle"]):
+        return "Collateral", "collateral valuation and loan linkage data"
+        
+    if any(w in text for w in ["kyc", "document", "identity", "citizenship", "passport", "pan", "verification"]):
+        return "KYC", "KYC and customer document data"
+        
+    if any(w in text for w in ["aml", "laundering", "suspicious", "str", "ctr", "pep", "watchlist", "sanction", "structuring"]):
+        return "AML", "transaction monitoring and AML rule data"
+        
+    if any(w in text for w in ["customer", "member", "depositor", "who", "person", "individual", "name", "profile", "address", "phone", "contact", "demographics"]):
+        return "Customer Analytics", "customer/account-level data"
+        
+    if any(w in text for w in ["branch", "service center", "location", "manager", "teller"]):
+        return "Branch", "branch dimension data"
+    
+    return "Unsupported Topic", "additional CBS datasets beyond account-head snapshots"
 
 
 def scope_guard_node(state: AgentState) -> dict[str, Any]:
@@ -26,18 +44,14 @@ def scope_guard_node(state: AgentState) -> dict[str, Any]:
     Handles queries that cannot be answered from COPOMIS account-head snapshot data.
     Returns a polite explanation of what additional data would be needed.
     """
-    subcategory = state.get("subcategory", "")
-    category = state.get("category", "")
-
-    additional_data = _ADDITIONAL_DATA_MAP.get(
-        subcategory, "additional CBS datasets beyond account-head snapshots"
-    )
+    user_input = state.get("user_input", "")
+    category, additional_data = _guess_context(user_input)
 
     response = get_scope_guard_response(category, additional_data)
 
     logger.info(
         "Scope guard activated",
-        metadata={"category": category, "subcategory": subcategory},
+        metadata={"category": category},
     )
 
     scope_msg = AIMessage(content=response)

@@ -93,13 +93,13 @@ def route_from_date_resolver(state: AgentState) -> str:
     if messages and hasattr(messages[-1], "tool_calls") and messages[-1].tool_calls:
         return "tool_execution_node"
     
-    category = state.get("category", "")
-    if "Ratio" in category: return "ratio_executor_node"
-    if "Trend" in category or "Historical" in category: return "trend_executor_node"
-    if "Comparison" in category: return "comparison_executor_node"
-    if "Anomaly" in category: return "anomaly_executor_node"
-    if "Report" in category: return "report_orchestrator_node"
-    if "Validation" in category: return "validation_executor_node"
+    route = state.get("route", "")
+    if "ratio" in route: return "ratio_executor_node"
+    if "trend" in route: return "trend_executor_node"
+    if "comparison" in route: return "comparison_executor_node"
+    if "anomaly" in route: return "anomaly_executor_node"
+    if "report" in route: return "report_orchestrator_node"
+    if "validation" in route: return "validation_executor_node"
     return "balance_executor_node"
 
 def check_output_security(state: AgentState) -> str:
