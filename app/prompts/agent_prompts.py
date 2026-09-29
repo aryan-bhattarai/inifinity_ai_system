@@ -1,6 +1,5 @@
 # --- Proxy Imports for Node Compatibility ---
 from app.prompts.classifier_prompt import get_classifier_prompt
-from app.prompts.presenter_prompt import PRESENTER_AGENT_PROMPT
 from app.prompts.conversational_prompts import CONVERSATIONAL_THANK_YOU, CONVERSATIONAL_IDENTITY, CONVERSATIONAL_GREETING, CONVERSATION_DENIAL
 from app.prompts.schema_context import (
     SUPPORTED_METRICS,

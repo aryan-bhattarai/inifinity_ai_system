@@ -8,7 +8,6 @@ from app.agent.nodes.graphing_node import graphing_node
 from app.agent.nodes.intent_classifier_node import intent_classifier_node
 from app.agent.nodes.load_memory_node import load_memory_node
 from app.agent.nodes.output_sanitization_node import output_sanitization_node
-from app.agent.nodes.presenter_node import presenter_node
 from app.agent.nodes.response_tagger_node import response_tagger_node
 from app.agent.nodes.result_validator_node import result_validator_node
 from app.agent.nodes.save_memory_node import save_memory_node
@@ -58,7 +57,7 @@ def check_executor_tools(state: AgentState) -> str:
     messages = state.get("messages", [])
     if messages and hasattr(messages[-1], "tool_calls") and messages[-1].tool_calls:
         return "tool_execution_node"
-    return "presenter_node"
+    return "response_tagger_node"
 
 def route_from_validator(state: AgentState) -> str:
     messages = state.get("messages", [])
@@ -69,7 +68,7 @@ def route_from_validator(state: AgentState) -> str:
     if retries >= MAX_RETRIES: return "graceful_fallback_node"
 
     # Hard budget: too many total calls (even successful ones) → present what we have
-    if total_calls >= MAX_TOTAL_TOOL_CALLS: return "presenter_node"
+    if total_calls >= MAX_TOTAL_TOOL_CALLS: return "response_tagger_node"
     
     route = state.get("route", "")
     
@@ -86,7 +85,7 @@ def route_from_validator(state: AgentState) -> str:
         if route == "date_resolver": return "date_resolver_node"
         return "balance_executor_node"
         # else:
-    return "presenter_node"
+    return "response_tagger_node"
 
 def route_from_date_resolver(state: AgentState) -> str:
     messages = state.get("messages", [])
@@ -128,7 +127,6 @@ def build_graph() -> StateGraph:
 
     workflow.add_node("tool_execution_node", tool_execution_node)
     workflow.add_node("result_validator_node", result_validator_node)
-    workflow.add_node("presenter_node", presenter_node)
     workflow.add_node("response_tagger_node", response_tagger_node)
     workflow.add_node("graphing_node", graphing_node)
     workflow.add_node("output_sanitization_node", output_sanitization_node)
@@ -150,7 +148,6 @@ def build_graph() -> StateGraph:
     workflow.add_edge("tool_execution_node", "result_validator_node")
     workflow.add_conditional_edges("result_validator_node", route_from_validator)
 
-    workflow.add_edge("presenter_node", "response_tagger_node")
     workflow.add_edge("scope_guard_node", "response_tagger_node")
     workflow.add_edge("conversational_node", "response_tagger_node")
     workflow.add_edge("response_tagger_node", "graphing_node")
