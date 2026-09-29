@@ -250,8 +250,12 @@ class CopomisDataService:
         self._validate_branch_code(branch_code)
         limit = self._clamp_limit(limit)
 
-        conditions: list[str] = ["ABS(zscore_30d) >= :min_zscore"]
-        params: dict[str, Any] = {"min_zscore": min_zscore}
+        # Make the query sargable (index-friendly) by avoiding ABS()
+        conditions: list[str] = ["(zscore_30d >= :min_zscore OR zscore_30d <= :neg_min_zscore)"]
+        params: dict[str, Any] = {
+            "min_zscore": min_zscore,
+            "neg_min_zscore": -min_zscore
+        }
 
         if date_ad:
             conditions.append("date_ad = :date_ad")
