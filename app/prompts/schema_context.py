@@ -28,7 +28,6 @@ CONTEXT_HANDLING_RULES = """CONTEXT RULES:
 # Shared strict rules for all executors (consolidated from 8 copies)
 EXECUTOR_BASE_RULES = """RULES:
 1. Dates must be YYYY-MM-DD format.
-2. For Nepali/BS dates, use get_date_info to convert first. Never guess.
-3. Never include SQL, code, or JSON in your final response.
-4. Use Rs. with proper comma separation (e.g., Rs. 1,00,000).
-5. If a tool returns empty/error, try a broader search before giving up. Never hallucinate data."""
+2. Never include SQL, code, or JSON in your final response.
+3. Use Rs. with proper comma separation (e.g., Rs. 1,00,000).
+4. If a tool returns empty/error, try a broader search before giving up. Never hallucinate data."""
