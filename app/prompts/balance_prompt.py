@@ -1,5 +1,5 @@
 from app.services.copomis_data_service import get_dynamic_anchor_date
-from app.prompts.schema_context import SUPPORTED_METRICS, NEPAL_CALENDAR_RULES, DATABASE_MAPPING_QUIRKS, EXECUTOR_BASE_RULES
+from app.prompts.schema_context import SUPPORTED_METRICS, NEPAL_CALENDAR_RULES, EXECUTOR_BASE_RULES
 
 def get_balance_prompt() -> str:
     current_date = get_dynamic_anchor_date()
@@ -18,7 +18,6 @@ HOW TO USE YOUR TOOLS:
 
 {NEPAL_CALENDAR_RULES}
 
-{DATABASE_MAPPING_QUIRKS}
 
 {EXECUTOR_BASE_RULES}
 """

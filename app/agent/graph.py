@@ -1,11 +1,14 @@
 from typing import Literal
 
 from langchain_core.messages import ToolMessage
+from langchain_core.runnables import RunnableLambda
 from langgraph.graph import END, StateGraph
 
 from app.agent.nodes.graceful_fallback_node import graceful_fallback_node
-from app.agent.nodes.graphing_node import graphing_node
-from app.agent.nodes.intent_classifier_node import intent_classifier_node
+from app.agent.nodes.intent_classifier_node import (
+    async_intent_classifier_node,
+    intent_classifier_node,
+)
 from app.agent.nodes.load_memory_node import load_memory_node
 from app.agent.nodes.output_sanitization_node import output_sanitization_node
 from app.agent.nodes.response_tagger_node import response_tagger_node
@@ -17,15 +20,39 @@ from app.agent.nodes.security_node import security_node
 from app.agent.nodes.tool_execution_node import tool_execution_node
 from app.agent.nodes.conversational_node import conversational_node
 
-# Executors
-from app.agent.nodes.balance_executor_node import balance_executor_node
-from app.agent.nodes.ratio_executor_node import ratio_executor_node
-from app.agent.nodes.trend_executor_node import trend_executor_node
-from app.agent.nodes.anomaly_executor_node import anomaly_executor_node
-from app.agent.nodes.comparison_executor_node import comparison_executor_node
-from app.agent.nodes.report_orchestrator_node import report_orchestrator_node
-from app.agent.nodes.validation_executor_node import validation_executor_node
-from app.agent.nodes.date_resolver_node import date_resolver_node
+# Executors (Sync & Async)
+from app.agent.nodes.balance_executor_node import (
+    async_balance_executor_node,
+    balance_executor_node,
+)
+from app.agent.nodes.ratio_executor_node import (
+    async_ratio_executor_node,
+    ratio_executor_node,
+)
+from app.agent.nodes.trend_executor_node import (
+    async_trend_executor_node,
+    trend_executor_node,
+)
+from app.agent.nodes.anomaly_executor_node import (
+    anomaly_executor_node,
+    async_anomaly_executor_node,
+)
+from app.agent.nodes.comparison_executor_node import (
+    async_comparison_executor_node,
+    comparison_executor_node,
+)
+from app.agent.nodes.report_orchestrator_node import (
+    async_report_orchestrator_node,
+    report_orchestrator_node,
+)
+from app.agent.nodes.validation_executor_node import (
+    async_validation_executor_node,
+    validation_executor_node,
+)
+from app.agent.nodes.date_resolver_node import (
+    async_date_resolver_node,
+    date_resolver_node,
+)
 
 from app.agent.state import AgentState
 from app.config import get_settings
@@ -73,8 +100,6 @@ def route_from_validator(state: AgentState) -> str:
     route = state.get("route", "")
     
     if messages and isinstance(messages[-1], ToolMessage):
-        # content_str = messages[-1].content
-        # if "error" in content_str.lower():
         if route == "ratio_executor": return "ratio_executor_node"
         if route == "trend_executor": return "trend_executor_node"
         if route == "anomaly_executor": return "anomaly_executor_node"
@@ -82,9 +107,7 @@ def route_from_validator(state: AgentState) -> str:
         if route == "report_orchestrator": return "report_orchestrator_node"
         if route == "validation_executor": return "validation_executor_node"
         if route == "date_resolver": return "date_resolver_node"
-        if route == "date_resolver": return "date_resolver_node"
         return "balance_executor_node"
-        # else:
     return "response_tagger_node"
 
 def route_from_date_resolver(state: AgentState) -> str:
@@ -111,24 +134,50 @@ def build_graph() -> StateGraph:
 
     workflow.add_node("load_memory_node", load_memory_node)
     workflow.add_node("security_node", security_node)
-    workflow.add_node("intent_classifier_node", intent_classifier_node)
+    workflow.add_node(
+        "intent_classifier_node",
+        RunnableLambda(intent_classifier_node, afunc=async_intent_classifier_node),
+    )
     workflow.add_node("scope_guard_node", scope_guard_node)
     workflow.add_node("conversational_node", conversational_node)
     
-    # Executors
-    workflow.add_node("balance_executor_node", balance_executor_node)
-    workflow.add_node("ratio_executor_node", ratio_executor_node)
-    workflow.add_node("trend_executor_node", trend_executor_node)
-    workflow.add_node("anomaly_executor_node", anomaly_executor_node)
-    workflow.add_node("comparison_executor_node", comparison_executor_node)
-    workflow.add_node("report_orchestrator_node", report_orchestrator_node)
-    workflow.add_node("validation_executor_node", validation_executor_node)
-    workflow.add_node("date_resolver_node", date_resolver_node)
+    # Executors (Hybrid Sync/Async with RunnableLambda)
+    workflow.add_node(
+        "balance_executor_node",
+        RunnableLambda(balance_executor_node, afunc=async_balance_executor_node),
+    )
+    workflow.add_node(
+        "ratio_executor_node",
+        RunnableLambda(ratio_executor_node, afunc=async_ratio_executor_node),
+    )
+    workflow.add_node(
+        "trend_executor_node",
+        RunnableLambda(trend_executor_node, afunc=async_trend_executor_node),
+    )
+    workflow.add_node(
+        "anomaly_executor_node",
+        RunnableLambda(anomaly_executor_node, afunc=async_anomaly_executor_node),
+    )
+    workflow.add_node(
+        "comparison_executor_node",
+        RunnableLambda(comparison_executor_node, afunc=async_comparison_executor_node),
+    )
+    workflow.add_node(
+        "report_orchestrator_node",
+        RunnableLambda(report_orchestrator_node, afunc=async_report_orchestrator_node),
+    )
+    workflow.add_node(
+        "validation_executor_node",
+        RunnableLambda(validation_executor_node, afunc=async_validation_executor_node),
+    )
+    workflow.add_node(
+        "date_resolver_node",
+        RunnableLambda(date_resolver_node, afunc=async_date_resolver_node),
+    )
 
     workflow.add_node("tool_execution_node", tool_execution_node)
     workflow.add_node("result_validator_node", result_validator_node)
     workflow.add_node("response_tagger_node", response_tagger_node)
-    workflow.add_node("graphing_node", graphing_node)
     workflow.add_node("output_sanitization_node", output_sanitization_node)
     workflow.add_node("graceful_fallback_node", graceful_fallback_node)
     workflow.add_node("security_fallback_node", security_fallback_node)
@@ -150,8 +199,7 @@ def build_graph() -> StateGraph:
 
     workflow.add_edge("scope_guard_node", "response_tagger_node")
     workflow.add_edge("conversational_node", "response_tagger_node")
-    workflow.add_edge("response_tagger_node", "graphing_node")
-    workflow.add_edge("graphing_node", "output_sanitization_node")
+    workflow.add_edge("response_tagger_node", "output_sanitization_node")
     workflow.add_conditional_edges("output_sanitization_node", check_output_security)
 
     workflow.add_edge("graceful_fallback_node", "save_memory_node")

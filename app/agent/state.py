@@ -23,3 +23,6 @@ class AgentState(TypedDict):
     query_tag: dict[str, Any]
     final_output: str
     security_violation: str
+
+    # Branch access control - injected at graph entry, used by all tools
+    user_context: dict[str, Any]  # {user_id, full_name, allowed_branches}

@@ -9,3 +9,13 @@ def prune_messages(messages: list[BaseMessage], num_turns: int = 2) -> list[Base
     if len(human_indices) <= num_turns:
         return messages
     return messages[human_indices[-num_turns]:]
+
+def format_branch_context(user_context: dict | None) -> str:
+    if not user_context:
+        return "\n\nBRANCH ACCESS: You are running without an authorized user context. Do not assume any specific branch access."
+    
+    full_name = user_context.get("full_name", "Unknown")
+    branches = user_context.get("allowed_branches", [])
+    branch_str = ", ".join(branches) if branches else "NONE"
+    
+    return f"\n\nUSER CONTEXT:\n- You are answering for user: {full_name}\n- Authorized Branches: {branch_str}\n- When the user asks for their data without specifying a branch, leave branch_code NULL to get data for all their authorized branches.\n- NEVER query branches they are not authorized to see."

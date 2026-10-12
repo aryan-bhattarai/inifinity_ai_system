@@ -1,9 +1,75 @@
-import json
+"""COPOMIS data tools with system-level branch access control.
 
+SECURITY ARCHITECTURE:
+- Every tool extracts `user_context` from the LangGraph RunnableConfig.
+- Branch access is ENFORCED at the tool level via UserContext.validate_branch().
+- Single-branch users are auto-scoped to their branch (even if AI omits branch_code).
+- Multi-branch users can query any of their allowed branches.
+- Unauthorized branch access raises PermissionError → returned as error to AI.
+- The AI NEVER decides access — the system does.
+"""
+
+import json
+from typing import Any
+
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from app.services.copomis_data_service import CopomisDataService
+from app.services.user_service import UserContext
+
+
+# --- Helpers ---
+
+def _get_user_context(config: RunnableConfig) -> UserContext | None:
+    """Extract UserContext from LangGraph config.
+
+    The user_context is injected into the graph state at entry by
+    load_memory_node, and passed through config by the tool_execution_node.
+    """
+    configurable = config.get("configurable", {})
+    ctx_dict = configurable.get("user_context")
+    if not ctx_dict:
+        return None
+    return UserContext(
+        user_id=ctx_dict["user_id"],
+        full_name=ctx_dict["full_name"],
+        allowed_branches=tuple(ctx_dict["allowed_branches"]),
+    )
+
+
+def _enforce_branch(
+    branch_code: str | None, config: RunnableConfig
+) -> str | None:
+    """Validate and enforce branch access. Returns the validated branch_code.
+
+    For single-branch users: auto-scopes to their branch if none specified.
+    For multi-branch users: validates the requested branch against permissions.
+
+    Raises PermissionError if access is denied.
+    """
+    ctx = _get_user_context(config)
+    if ctx is None:
+        # No user context (e.g., running from eval script without auth)
+        return branch_code
+    return ctx.validate_branch(branch_code)
+
+
+def _enforce_branch_list(
+    branch_code: str | None, config: RunnableConfig
+) -> list[str] | None:
+    """Get the list of branch codes to filter by.
+
+    Returns None if no user context (backward compat).
+    Otherwise returns the validated list of branches.
+    """
+    ctx = _get_user_context(config)
+    if ctx is None:
+        if branch_code:
+            return [branch_code]
+        return None
+    return ctx.get_branch_filter_codes(branch_code)
 
 
 # --- Input Schemas ---
@@ -16,7 +82,7 @@ class MetricSnapshotInput(BaseModel):
         description="Metric name (e.g. 'Total Deposits', 'Total Loans', 'Net Profit', 'Cash & Bank', 'Total Assets', 'Total Liabilities', 'Total Equity', 'Net Interest Income')."
     )
     branch_code: str | None = Field(
-        default=None, description="Branch code (e.g. '001'). Null=all branches."
+        default=None, description="Branch code (e.g. '001'). Null=all accessible branches."
     )
     date: str | None = Field(
         default=None, description="Exact date in YYYY-MM-DD format."
@@ -149,20 +215,23 @@ def get_metric_snapshot(
     date: str | None = None,
     from_date: str | None = None,
     to_date: str | None = None,
+    *,
+    config: RunnableConfig = None,
 ) -> str:
     """
     Fetch pre-computed composite metric values. Use `date` for a point-in-time snapshot, OR use `from_date` and `to_date` to get a time-series trend.
     Returns: metric_value, chg_day_abs/pct, chg_month_abs/pct, chg_yoy_abs/pct, chg_fytd_abs/pct.
-    When branch_code is omitted, returns AGGREGATED organization-wide totals (summed across all branches).
+    When branch_code is omitted, returns data for all your accessible branches separately.
     When branch_code is specified (e.g. '001'), returns data for that specific branch only.
     Available metrics: Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit.
     CRITICAL: ONLY use this for these high-level aggregated KPIs.
     """
     service = CopomisDataService()
     try:
+        validated_branches = _enforce_branch_list(branch_code, config or {})
         rows = service.get_metric_snapshot(
             metric_name=metric_name,
-            branch_code=branch_code,
+            branch_code=validated_branches,
             date_ad=date,
             from_date=from_date,
             to_date=to_date,
@@ -171,6 +240,8 @@ def get_metric_snapshot(
         if not rows or len(rows) == 0:
             return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch metric snapshot: {e!s}"})
 
@@ -182,6 +253,8 @@ def get_balance_trend(
     branch_code: str | None = None,
     from_date: str | None = None,
     to_date: str | None = None,
+    *,
+    config: RunnableConfig = None,
 ) -> str:
     """
     Fetch time-series balance data for specific account heads with rolling statistics.
@@ -191,10 +264,11 @@ def get_balance_trend(
     """
     service = CopomisDataService()
     try:
+        validated_branches = _enforce_branch_list(branch_code, config or {})
         rows = service.get_balance_trend(
             head_code=head_code,
             financial_category=financial_category,
-            branch_code=branch_code,
+            branch_code=validated_branches,
             from_date=from_date,
             to_date=to_date,
         )
@@ -202,6 +276,8 @@ def get_balance_trend(
         if not rows or len(rows) == 0:
             return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch balance trend: {e!s}"})
 
@@ -212,6 +288,8 @@ def get_ratio_snapshot(
     date: str | None = None,
     from_date: str | None = None,
     to_date: str | None = None,
+    *,
+    config: RunnableConfig = None,
 ) -> str:
     """
     Fetch pre-computed financial ratios. Use `date` for point-in-time, OR use `from_date` and `to_date` for time-series trend.
@@ -219,8 +297,9 @@ def get_ratio_snapshot(
     """
     service = CopomisDataService()
     try:
+        validated_branches = _enforce_branch_list(branch_code, config or {})
         rows = service.get_ratio_snapshot(
-            branch_code=branch_code,
+            branch_code=validated_branches,
             date_ad=date,
             from_date=from_date,
             to_date=to_date,
@@ -229,6 +308,8 @@ def get_ratio_snapshot(
         if not rows or len(rows) == 0:
             return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch ratio snapshot: {e!s}"})
 
@@ -241,6 +322,8 @@ def get_anomalies(
     financial_category: str | None = None,
     branch_code: str | None = None,
     min_zscore: float = 2.0,
+    *,
+    config: RunnableConfig = None,
 ) -> str:
     """
     Fetch account heads with statistical anomalies (z-score outliers, 12-month highs/lows).
@@ -248,18 +331,21 @@ def get_anomalies(
     """
     service = CopomisDataService()
     try:
+        validated_branches = _enforce_branch_list(branch_code, config or {})
         rows = service.get_anomalies(
             date_ad=date,
             from_date=from_date,
             to_date=to_date,
             financial_category=financial_category,
-            branch_code=branch_code,
+            branch_code=validated_branches,
             min_zscore=min_zscore,
         )
 
         if not rows or len(rows) == 0:
             return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch anomalies: {e!s}"})
 
@@ -269,6 +355,8 @@ def get_cagr(
     metric_name: str,
     branch_code: str | None = None,
     period_years: int | None = None,
+    *,
+    config: RunnableConfig = None,
 ) -> str:
     """
     Fetch compound annual growth rates (CAGR) for composite metrics.
@@ -276,15 +364,18 @@ def get_cagr(
     """
     service = CopomisDataService()
     try:
+        validated_branches = _enforce_branch_list(branch_code, config or {})
         rows = service.get_cagr(
             metric_name=metric_name,
-            branch_code=branch_code,
+            branch_code=validated_branches,
             period_years=period_years,
         )
 
         if not rows or len(rows) == 0:
             return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch CAGR: {e!s}"})
 
@@ -302,6 +393,7 @@ def get_account_info(
     1. Prefer searching by `financial_subcategory` (e.g., 'Deposits', 'Loans') WITHOUT providing a `financial_category`.
     2. The database uses non-standard mappings (e.g., Deposits are under 'OTHER', not 'LIABILITY'). Guessing the category will often result in 0 rows.
     """
+    # Account metadata is not branch-sensitive — no access control needed
     service = CopomisDataService()
     try:
         rows = service.get_account_head_info(
@@ -328,6 +420,7 @@ def get_date_info(
     Convert between BS (Bikram Sambat) and AD (Gregorian) dates. Look up fiscal year and month info.
     Use this when user mentions Nepali dates, fiscal years, or BS month names.
     """
+    # Date info is not branch-sensitive — no access control needed
     service = CopomisDataService()
     try:
         rows = service.get_date_info(

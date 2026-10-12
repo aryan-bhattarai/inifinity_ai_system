@@ -33,8 +33,8 @@ def _guess_context(user_input: str) -> tuple[str, str]:
     if any(w in text for w in ["customer", "member", "depositor", "who", "person", "individual", "name", "profile", "address", "phone", "contact", "demographics"]):
         return "Customer Analytics", "customer/account-level data"
         
-    if any(w in text for w in ["branch", "service center", "location", "manager", "teller"]):
-        return "Branch", "branch dimension data"
+    if any(w in text for w in ["service center", "manager", "teller"]):
+        return "Branch Operations", "branch personnel/operations data"
     
     return "Unsupported Topic", "additional CBS datasets beyond account-head snapshots"
 

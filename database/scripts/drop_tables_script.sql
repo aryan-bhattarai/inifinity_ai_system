@@ -1,21 +1,24 @@
 use [INFINITY_120_001]
 
-drop table FACT_DAILY_BALANCE
-drop table DIM_DATE
-drop table DIM_BRANCH
-drop table AGG_DAILY_METRICS
-drop table AGG_ROLLING_STATS
-drop table AGG_RATIO_DAILY
-drop table AGG_CAGR
-drop table DIM_METRIC_GROUP
-drop table DIM_ACCOUNT_HEAD
-drop table MAP_METRIC_ACCOUNT
+-- 1. Drop Views
+IF OBJECT_ID('vw_Anomalies', 'V') IS NOT NULL DROP VIEW vw_Anomalies;
+IF OBJECT_ID('vw_BalanceTrend', 'V') IS NOT NULL DROP VIEW vw_BalanceTrend;
+IF OBJECT_ID('vw_CAGR', 'V') IS NOT NULL DROP VIEW vw_CAGR;
+IF OBJECT_ID('vw_MetricSnapshot', 'V') IS NOT NULL DROP VIEW vw_MetricSnapshot;
+IF OBJECT_ID('vw_RatioSnapshot', 'V') IS NOT NULL DROP VIEW vw_RatioSnapshot;
 
+-- 2. Drop Aggregate Tables
+IF OBJECT_ID('AGG_CAGR', 'U') IS NOT NULL DROP TABLE AGG_CAGR;
+IF OBJECT_ID('AGG_RATIO_DAILY', 'U') IS NOT NULL DROP TABLE AGG_RATIO_DAILY;
+IF OBJECT_ID('AGG_ROLLING_STATS', 'U') IS NOT NULL DROP TABLE AGG_ROLLING_STATS;
+IF OBJECT_ID('AGG_DAILY_METRICS', 'U') IS NOT NULL DROP TABLE AGG_DAILY_METRICS;
 
-drop view vw_RatioSnapshot
-drop view vw_MetricSnapshot
-drop view vw_Anomalies
-drop view vw_BalanceTrend
-drop view vw_CAGR
-drop view vw_MetricSnapshot
-drop view vw_RatioSnapshot
+-- 3. Drop Fact & Map Tables (these have FKs to dimensions)
+IF OBJECT_ID('FACT_DAILY_BALANCE', 'U') IS NOT NULL DROP TABLE FACT_DAILY_BALANCE;
+IF OBJECT_ID('MAP_METRIC_ACCOUNT', 'U') IS NOT NULL DROP TABLE MAP_METRIC_ACCOUNT;
+
+-- 4. Drop Dimension Tables
+IF OBJECT_ID('DIM_ACCOUNT_HEAD', 'U') IS NOT NULL DROP TABLE DIM_ACCOUNT_HEAD;
+IF OBJECT_ID('DIM_METRIC_GROUP', 'U') IS NOT NULL DROP TABLE DIM_METRIC_GROUP;
+IF OBJECT_ID('DIM_DATE', 'U') IS NOT NULL DROP TABLE DIM_DATE;
+IF OBJECT_ID('DIM_BRANCH', 'U') IS NOT NULL DROP TABLE DIM_BRANCH;

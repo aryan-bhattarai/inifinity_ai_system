@@ -1,24 +1,56 @@
 from typing import Any
+
 from langchain_core.messages import SystemMessage
+from langchain_core.runnables import RunnableConfig
+
 from app.agent.state import AgentState
-from app.agent.utils import prune_messages
+from app.agent.utils import format_branch_context, prune_messages
 from app.llm.service import LLMService
 from app.logger.console import ConsoleLogger
 from app.prompts.validation_prompt import get_validation_prompt
-from app.tools.copomis_tools import get_metric_snapshot, get_date_info, get_account_info, get_anomalies, get_balance_trend
+from app.tools.analytics_tools import generate_analytical_chart
+from app.tools.copomis_tools import (
+    get_account_info,
+    get_anomalies,
+    get_balance_trend,
+    get_date_info,
+    get_metric_snapshot,
+)
 
 logger = ConsoleLogger(name="LangGraph_nodes")
 
-def validation_executor_node(state: AgentState) -> dict[str, Any]:
-    """validation_executor specifically handles validation_executor queries using primary models."""
+
+def _prepare_validation_call(state: AgentState):
     messages = prune_messages(state.get("messages", []), num_turns=2)
-    
-    sys_prompt = SystemMessage(content=get_validation_prompt())
-    
-    # Use Primary Model (since it's an executor)
+    sys_prompt = SystemMessage(
+        content=get_validation_prompt()
+        + format_branch_context(state.get("user_context"))
+    )
     llm_service = LLMService()
-    llm_service.bind_tools([get_metric_snapshot, get_date_info, get_account_info, get_anomalies, get_balance_trend])
-    
-    response = llm_service.invoke([sys_prompt] + list(messages))
-    
+    llm_service.bind_tools([
+        get_metric_snapshot,
+        get_date_info,
+        get_account_info,
+        get_anomalies,
+        get_balance_trend,
+        generate_analytical_chart,
+    ])
+    return llm_service, [sys_prompt] + list(messages)
+
+
+def validation_executor_node(
+    state: AgentState, config: RunnableConfig | None = None
+) -> dict[str, Any]:
+    """validation_executor specifically handles validation queries using primary models (sync)."""
+    llm_service, call_messages = _prepare_validation_call(state)
+    response = llm_service.invoke(call_messages, config=config)
+    return {"messages": [response]}
+
+
+async def async_validation_executor_node(
+    state: AgentState, config: RunnableConfig | None = None
+) -> dict[str, Any]:
+    """validation_executor specifically handles validation queries using primary models (async)."""
+    llm_service, call_messages = _prepare_validation_call(state)
+    response = await llm_service.ainvoke(call_messages, config=config)
     return {"messages": [response]}

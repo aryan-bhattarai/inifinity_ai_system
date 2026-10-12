@@ -1,7 +1,7 @@
 from functools import lru_cache
 from langchain_core.language_models.chat_models import BaseChatModel
 
-@lru_cache(maxsize=10)
+@lru_cache(maxsize=20)
 def _get_cached_client(
     provider: str,
     model_name: str,
@@ -9,8 +9,20 @@ def _get_cached_client(
     endpoint: str | None = None,
     temperature: float = 0.0,
     streaming: bool = False,
+    timeout: float | None = None,
+    max_retries: int | None = None,
 ) -> BaseChatModel:
     provider = provider.lower()
+
+    # Common kwargs for resilience & performance
+    common_kwargs = {
+        "temperature": temperature,
+        "streaming": streaming,
+    }
+    if timeout is not None:
+        common_kwargs["timeout"] = timeout
+    if max_retries is not None:
+        common_kwargs["max_retries"] = max_retries
 
     if provider == "groq":
         from langchain_groq import ChatGroq
@@ -18,8 +30,7 @@ def _get_cached_client(
         return ChatGroq(
             api_key=api_key,
             model_name=model_name,
-            temperature=temperature,
-            streaming=streaming,
+            **common_kwargs,
         )
 
     elif provider == "openai":
@@ -28,9 +39,8 @@ def _get_cached_client(
         return ChatOpenAI(
             api_key=api_key,
             model=model_name,
-            temperature=temperature,
             base_url=endpoint,
-            streaming=streaming,
+            **common_kwargs,
         )
 
     elif provider == "gemini":
@@ -39,8 +49,7 @@ def _get_cached_client(
         return ChatGoogleGenerativeAI(
             api_key=api_key,
             model=model_name,
-            temperature=temperature,
-            streaming=streaming,
+            **common_kwargs,
         )
 
     elif provider == "self_hosted":
@@ -60,9 +69,8 @@ def _get_cached_client(
         return ChatOpenAI(
             api_key=api_key or "sk-dummy",
             model=model_name,
-            temperature=temperature,
             base_url=clean_endpoint,
-            streaming=streaming,
+            **common_kwargs,
         )
 
     elif provider == "openrouter":
@@ -71,13 +79,12 @@ def _get_cached_client(
         return ChatOpenAI(
             api_key=api_key,
             model=model_name,
-            temperature=temperature,
             base_url="https://openrouter.ai/api/v1",
-            streaming=streaming,
             default_headers={
                 "HTTP-Referer": "https://infinity-ai.local",
                 "X-Title": "Infinity AI Enterprise",
             },
+            **common_kwargs,
         )
 
     else:
@@ -85,7 +92,7 @@ def _get_cached_client(
 
 
 class LLMFactory:
-    """Factory for creating native LangChain BaseChatModel instances."""
+    """Factory for creating native LangChain BaseChatModel instances with resilience parameters."""
 
     @staticmethod
     def create_client(
@@ -95,8 +102,17 @@ class LLMFactory:
         endpoint: str | None = None,
         temperature: float = 0.0,
         streaming: bool = False,
+        timeout: float | None = None,
+        max_retries: int | None = None,
     ) -> BaseChatModel:
         return _get_cached_client(
-            provider, model_name, api_key, endpoint, temperature, streaming
+            provider,
+            model_name,
+            api_key,
+            endpoint,
+            temperature,
+            streaming,
+            timeout,
+            max_retries,
         )
 

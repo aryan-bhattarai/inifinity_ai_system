@@ -8,7 +8,7 @@ from app.tools.copomis_tools import (
     get_metric_snapshot,
     get_ratio_snapshot,
 )
-from app.tools.analytics_tools import analytics_tools, generate_analytics_chart
+from app.tools.analytics_tools import analytics_tools, generate_analytical_chart
 
 # Combined tool list: COPOMIS tools first (preferred), then analytics
 all_tools = copomis_tools + analytics_tools
@@ -24,7 +24,7 @@ __all__ = [
     "get_date_info",
     "copomis_tools",
     # Analytics tools
-    "generate_analytics_chart",
+    "generate_analytical_chart",
     "analytics_tools",
     # Combined list
     "all_tools",

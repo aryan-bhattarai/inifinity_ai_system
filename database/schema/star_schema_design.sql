@@ -15,8 +15,8 @@ CREATE TABLE DIM_ACCOUNT_HEAD (
 	hierarchy_path		VARCHAR(200) NOT NULL, -- '/10/10.1' materialized path
 
 	-- Financial classification
-	financial_category		VARCHAR(30) NOT NULL, -- 'ASSET', 'LIBABILITY', 'EQUITY', 'INCOME', 'EXPENSE'
-	financial_subcategory	VARCHAR(50) NULL, -- 'Cash', 'Loan', "Deposit', 'Investment', etc
+	financial_category		VARCHAR(30) NOT NULL, -- 'ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'
+	financial_subcategory	VARCHAR(50) NULL, -- 'Cash', 'Loan', 'Deposit', 'Investment', etc
 
 	-- Semantic for the AI
 	description				NVARCHAR(500) NULL, -- From the Excel definition
@@ -215,7 +215,7 @@ CREATE TABLE AGG_RATIO_DAILY (
 	net_interest_income			DECIMAL(18,4) NULL,
 
 	-- Ratio changes
-	loan_to_depsit_chg_30d		DECIMAL(18,4) NULL,
+	loan_to_deposit_chg_30d		DECIMAL(18,4) NULL,
 	expense_to_income_chg_30d	DECIMAL(18,4) NULL,
 	-- other ratios can be added in the same pattern
 

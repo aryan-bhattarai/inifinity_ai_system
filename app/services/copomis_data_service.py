@@ -28,9 +28,14 @@ class CopomisDataService:
 
     # --- Input Validation Helpers ---
 
-    def _validate_branch_code(self, branch_code: str | None) -> None:
-        if branch_code is not None and not _BRANCH_CODE_PATTERN.match(branch_code):
-            raise ValueError(f"Invalid branch_code format: '{branch_code}'.")
+    def _validate_branch_code(self, branch_code: str | list[str] | None) -> None:
+        if branch_code is not None:
+            if isinstance(branch_code, list):
+                for bc in branch_code:
+                    if not _BRANCH_CODE_PATTERN.match(bc):
+                        raise ValueError(f"Invalid branch_code format in list: '{bc}'.")
+            elif not _BRANCH_CODE_PATTERN.match(branch_code):
+                raise ValueError(f"Invalid branch_code format: '{branch_code}'.")
 
     def _validate_date(self, date_str: str | None) -> None:
         if date_str is not None and not _DATE_PATTERN.match(date_str):
@@ -48,6 +53,19 @@ class CopomisDataService:
             return "*"
         clean_cols = [c for c in columns if re.match(r"^[A-Za-z0-9_]+$", c)]
         return ", ".join(clean_cols) if clean_cols else "*"
+
+    def _apply_branch_filter(self, conditions: list[str], params: dict[str, Any], branch_code: str | list[str] | None) -> None:
+        if branch_code:
+            if isinstance(branch_code, list):
+                placeholders = []
+                for i, bc in enumerate(branch_code):
+                    key = f"branch_code_{i}"
+                    placeholders.append(f":{key}")
+                    params[key] = bc
+                conditions.append(f"branch_code IN ({','.join(placeholders)})")
+            else:
+                conditions.append("branch_code = :branch_code")
+                params["branch_code"] = branch_code
 
     # --- Query Execution ---
 
@@ -72,7 +90,7 @@ class CopomisDataService:
     def get_metric_snapshot(
         self,
         metric_name: str | None = None,
-        branch_code: str | None = None,
+        branch_code: str | list[str] | None = None,
         date_ad: str | None = None,
         from_date: str | None = None,
         to_date: str | None = None,
@@ -107,39 +125,11 @@ class CopomisDataService:
             conditions.append("date_ad <= :to_date")
             params["to_date"] = to_date
 
-        if branch_code:
-            # Branch-specific: return raw per-branch data
-            conditions.append("branch_code = :branch_code")
-            params["branch_code"] = branch_code
-            where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-            select = self._build_select_clause(columns)
-            query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC"
-        else:
-            # Organization-wide: aggregate across all branches
-            where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-            query = f"""SELECT TOP {limit}
-                date_ad, date_bs, fiscal_year_bs, month_name_bs,
-                metric_name,
-                SUM(metric_value) AS metric_value,
-                SUM(chg_day_abs) AS chg_day_abs,
-                CASE WHEN SUM(metric_value) - SUM(chg_day_abs) != 0
-                     THEN CAST(SUM(chg_day_abs) * 100.0 / (SUM(metric_value) - SUM(chg_day_abs)) AS DECIMAL(18,4))
-                     ELSE NULL END AS chg_day_pct,
-                SUM(chg_month_abs) AS chg_month_abs,
-                CASE WHEN SUM(metric_value) - SUM(chg_month_abs) != 0
-                     THEN CAST(SUM(chg_month_abs) * 100.0 / (SUM(metric_value) - SUM(chg_month_abs)) AS DECIMAL(18,4))
-                     ELSE NULL END AS chg_month_pct,
-                SUM(chg_yoy_abs) AS chg_yoy_abs,
-                CASE WHEN SUM(metric_value) - SUM(chg_yoy_abs) != 0
-                     THEN CAST(SUM(chg_yoy_abs) * 100.0 / (SUM(metric_value) - SUM(chg_yoy_abs)) AS DECIMAL(18,4))
-                     ELSE NULL END AS chg_yoy_pct,
-                SUM(chg_fytd_abs) AS chg_fytd_abs,
-                CASE WHEN SUM(metric_value) - SUM(chg_fytd_abs) != 0
-                     THEN CAST(SUM(chg_fytd_abs) * 100.0 / (SUM(metric_value) - SUM(chg_fytd_abs)) AS DECIMAL(18,4))
-                     ELSE NULL END AS chg_fytd_pct
-            FROM vw_MetricSnapshot{where}
-            GROUP BY date_ad, date_bs, fiscal_year_bs, month_name_bs, metric_name
-            ORDER BY date_ad DESC"""
+        self._apply_branch_filter(conditions, params, branch_code)
+        
+        where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
+        select = self._build_select_clause(columns)
+        query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC, branch_code" 
 
         logger.info("Fetching metric snapshot", metadata={"filters": params})
         return self._execute(query, params)
@@ -150,7 +140,7 @@ class CopomisDataService:
         self,
         head_code: str | None = None,
         financial_category: str | None = None,
-        branch_code: str | None = None,
+        branch_code: str | list[str] | None = None,
         from_date: str | None = None,
         to_date: str | None = None,
         columns: list[str] | None = None,
@@ -175,9 +165,7 @@ class CopomisDataService:
         if financial_category:
             conditions.append("financial_category = :financial_category")
             params["financial_category"] = financial_category
-        if branch_code:
-            conditions.append("branch_code = :branch_code")
-            params["branch_code"] = branch_code
+        self._apply_branch_filter(conditions, params, branch_code)
         if from_date:
             conditions.append("date_ad >= :from_date")
             params["from_date"] = from_date
@@ -196,7 +184,7 @@ class CopomisDataService:
 
     def get_ratio_snapshot(
         self,
-        branch_code: str | None = None,
+        branch_code: str | list[str] | None = None,
         date_ad: str | None = None,
         from_date: str | None = None,
         to_date: str | None = None,
@@ -212,9 +200,7 @@ class CopomisDataService:
         conditions: list[str] = []
         params: dict[str, Any] = {}
 
-        if branch_code:
-            conditions.append("branch_code = :branch_code")
-            params["branch_code"] = branch_code
+        self._apply_branch_filter(conditions, params, branch_code)
         if date_ad:
             conditions.append("date_ad = :date_ad")
             params["date_ad"] = date_ad
@@ -239,7 +225,7 @@ class CopomisDataService:
         from_date: str | None = None,
         to_date: str | None = None,
         financial_category: str | None = None,
-        branch_code: str | None = None,
+        branch_code: str | list[str] | None = None,
         min_zscore: float = 2.0,
         limit: int = DEFAULT_LIMIT,
     ) -> list[dict[str, Any]]:
@@ -269,9 +255,7 @@ class CopomisDataService:
         if financial_category:
             conditions.append("financial_category = :financial_category")
             params["financial_category"] = financial_category
-        if branch_code:
-            conditions.append("branch_code = :branch_code")
-            params["branch_code"] = branch_code
+        self._apply_branch_filter(conditions, params, branch_code)
 
         where = " WHERE " + " AND ".join(conditions)
         query = f"SELECT TOP {limit} * FROM vw_Anomalies{where} ORDER BY ABS(zscore_30d) DESC"
@@ -284,7 +268,7 @@ class CopomisDataService:
     def get_cagr(
         self,
         metric_name: str | None = None,
-        branch_code: str | None = None,
+        branch_code: str | list[str] | None = None,
         period_years: int | None = None,
         limit: int = DEFAULT_LIMIT,
     ) -> list[dict[str, Any]]:
@@ -298,9 +282,7 @@ class CopomisDataService:
         if metric_name:
             conditions.append("metric_name = :metric_name")
             params["metric_name"] = metric_name
-        if branch_code:
-            conditions.append("branch_code = :branch_code")
-            params["branch_code"] = branch_code
+        self._apply_branch_filter(conditions, params, branch_code)
         if period_years is not None:
             conditions.append("period_years = :period_years")
             params["period_years"] = period_years
@@ -359,6 +341,7 @@ class CopomisDataService:
     ) -> list[dict[str, Any]]:
         """Retrieve date info for BS/AD conversion and fiscal year lookup."""
         self._validate_date(date_ad)
+        self._validate_date(date_bs)
         limit = self._clamp_limit(limit)
 
         conditions: list[str] = []

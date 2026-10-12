@@ -56,6 +56,13 @@ class Settings(BaseSettings):
     MAX_TOOL_RETRIES: int = 3
     MAX_TOTAL_TOOL_CALLS: int = 6
 
+    # LLM Latency & Failover Resilience
+    PRIMARY_LLM_TIMEOUT: float = 15.0  # Timeout (seconds) for primary LLM calls
+    SECONDARY_LLM_TIMEOUT: float = 30.0  # Timeout (seconds) for secondary fallback LLM calls
+    LLM_MAX_RETRIES: int = 2  # Internal network retries per provider
+    LLM_CIRCUIT_BREAKER_FAILURES: int = 3  # Consecutive failures before opening circuit
+    LLM_CIRCUIT_BREAKER_COOLDOWN: float = 60.0  # Cooldown period (seconds) before canary retry
+
     # Database configuration
     SQL_DIALECT: str = (
         "tsql"  # Dialect to transpile LLM SQL to (e.g. tsql, mysql, postgres)
@@ -71,12 +78,9 @@ class Settings(BaseSettings):
     SQL_PASSWORD: str | None = None
 
     # Memory and Redis configuration
-    REDIS_URL: str
+    REDIS_URL: str = "redis://localhost:6379/0"
     SHORT_TERM_MEMORY_TTL_SECONDS: int = 86400  # Default 24 hours
     SHORT_TERM_MEMORY_WINDOW: int = 2  # Number of recent user queries to retain
-
-    LLM_GUARD_GRPC_URL: str
-    LLM_GUARD_GRPC_TOKEN: str
 
 
 @lru_cache

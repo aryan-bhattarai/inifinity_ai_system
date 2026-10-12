@@ -14,15 +14,15 @@ Given a user's natural language question, output ONLY a valid JSON object with t
 }}
 
 ROUTING RULES:
-- balance_executor: Current balances, breakdowns by category, top account heads, specific-date values
+- balance_executor: Current balances, breakdowns by category, top account heads, specific-date values, specific branch filtering
 - trend_executor: Historical trends, rolling averages, time-series patterns, volatility, "how has X changed over time", biggest single-day changes
-- comparison_executor: YoY growth, CAGR, comparing two periods/branches, "how much did X grow"
-- ratio_executor: Financial ratios (CD Ratio, LDR, expense-to-income, etc.)
+- comparison_executor: YoY growth, CAGR, comparing two periods, comparing branches, "how much did X grow"
+- ratio_executor: Financial ratios (CD Ratio, LDR, expense-to-income, etc.), including for specific branches
 - anomaly_executor: Statistical outliers, sudden spikes/drops, 12-month highs/lows, unusual activity
 - validation_executor: Data quality checks, missing data/snapshots, reconciliation, parent-child balance matching, "did not reconcile"
 - report_orchestrator: Multi-metric executive summaries, CEO briefings, comprehensive reports
 - conversational_node: Greetings, "who are you", general chat
-- scope_guard: Individual customer data, specific transactions, loan schedules, KYC/AML, interest rate cards
+- scope_guard: Individual customer data, specific transactions, loan schedules, KYC/AML, interest rate cards. NOTE: Queries about specific account products/heads (like "Child Saving" or "Fixed Deposit") or filtering by "branch" ARE fully answerable aggregate queries and should NOT go to scope_guard.
 
 CHART RULES:
 - 'none' for single KPIs, single ratios, or simple confirmations
@@ -38,6 +38,9 @@ User: "What is the breakdown of our deposits by category?"
 
 User: "How much have deposits grown this fiscal year?"
 {{"route": "comparison_executor", "is_answerable": true, "suggested_chart": "none"}}
+
+User: "What is the balance of Child Saving today?"
+{{"route": "balance_executor", "is_answerable": true, "suggested_chart": "none"}}
 
 User: "Who is our highest value depositor this month?"
 {{"route": "scope_guard", "is_answerable": false, "suggested_chart": "none"}}

@@ -14,7 +14,7 @@ SELECT
     r.interest_income_ratio,
     r.cash_to_deposit,
     r.net_interest_income,
-    r.loan_to_depsit_chg_30d,
+    r.loan_to_deposit_chg_30d,
     r.expense_to_income_chg_30d
 FROM AGG_RATIO_DAILY r
 JOIN DIM_DATE d ON r.date_id = d.date_id

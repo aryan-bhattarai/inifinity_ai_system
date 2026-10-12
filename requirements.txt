@@ -20,3 +20,6 @@ tiktoken
 grpcio
 grpcio-tools
 matplotlib
+
+plotly
+kaleido

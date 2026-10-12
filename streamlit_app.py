@@ -11,6 +11,7 @@ from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from app.agent.graph import build_graph
+from app.services.user_service import UserService
 
 
 class StreamlitTokenHandler(BaseCallbackHandler):
@@ -36,6 +37,38 @@ if "graph_app" not in st.session_state:
 
 if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
+
+
+# Initialize UserService
+if "user_service" not in st.session_state:
+    st.session_state.user_service = UserService()
+
+with st.sidebar:
+    st.header("🔑 Login (Demo)")
+    try:
+        users = st.session_state.user_service.list_users()
+        user_options = {f"{u['user_id']} - {u['full_name']}": u['user_id'] for u in users}
+        
+        selected_label = st.selectbox(
+            "Select User Profile",
+            options=list(user_options.keys())
+        )
+        
+        if selected_label:
+            user_id = user_options[selected_label]
+            ctx = st.session_state.user_service.get_user_context(user_id)
+            
+            st.session_state.current_user_context = {
+                "user_id": ctx.user_id,
+                "full_name": ctx.full_name,
+                "allowed_branches": list(ctx.allowed_branches)
+            }
+            
+            st.success(f"Logged in as: {ctx.full_name}")
+            st.info(f"Authorized Branches: {', '.join(ctx.allowed_branches)}")
+            
+    except Exception as e:
+        st.error(f"Failed to load users: {e}")
 
 # Render Chat History
 for msg in st.session_state.chat_history:
@@ -63,8 +96,12 @@ for msg in st.session_state.chat_history:
     elif isinstance(msg, dict):
         if msg.get("type") == "chart":
             try:
-                image_bytes = base64.b64decode(msg["base64"])
-                st.image(image_bytes, caption=msg.get("title", "Chart"))
+                if "svg" in msg:
+                    st.components.v1.html(msg["svg"], height=550)
+                elif "base64" in msg:
+                    # Legacy support
+                    image_bytes = base64.b64decode(msg["base64"])
+                    st.image(image_bytes, caption=msg.get("title", "Chart"))
             except Exception:
                 st.warning("Failed to render chart.")
         elif msg.get("type") == "tag":
@@ -91,10 +128,15 @@ if prompt := st.chat_input("Ask a question about the cooperative's finances...")
     # Execute Graph
     with st.spinner("Analyzing data..."):
         try:
+            # Get current user context
+            user_ctx = st.session_state.get("current_user_context", None)
+            thread_id = f"user_{user_ctx['user_id']}" if user_ctx else "streamlit_user"
+            
             config = {
                 "configurable": {
-                    "thread_id": "streamlit_user",
+                    "thread_id": thread_id,
                     "presenter_callback": stream_handler,
+                    "user_context": user_ctx,
                 }
             }
             final_state = st.session_state.graph_app.invoke(
@@ -128,17 +170,13 @@ if prompt := st.chat_input("Ask a question about the cooperative's finances...")
 
                 elif isinstance(msg, ToolMessage):
                     # Check for chart in tool response
-                    if msg.content and msg.content.startswith("CHART_BASE64:"):
-                        b64_data = msg.content[len("CHART_BASE64:"):]
-                        try:
-                            image_bytes = base64.b64decode(b64_data)
-                            st.image(image_bytes)
-                            # Store in history for re-rendering
-                            st.session_state.chat_history.append(
-                                {"type": "chart", "base64": b64_data, "title": "Chart"}
-                            )
-                        except Exception:
-                            st.warning("Failed to render chart.")
+                    if msg.content and msg.content.startswith("CHART_SVG:"):
+                        svg_data = msg.content[len("CHART_SVG:"):]
+                        st.components.v1.html(svg_data, height=550)
+                        # Store in history for re-rendering
+                        st.session_state.chat_history.append(
+                            {"type": "chart", "svg": svg_data, "title": "Chart"}
+                        )
                     else:
                         with st.expander(f"✅ Data Fetched: {msg.name}"):
                             try:

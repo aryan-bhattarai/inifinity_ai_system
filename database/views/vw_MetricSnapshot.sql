@@ -1,5 +1,5 @@
 -- VIEW 1: "What is X today?" / "what was X on date Y?"
-CREATE VIEW vw_MetricSnapshot AS
+CREATE OR ALTER VIEW vw_MetricSnapshot AS
 SELECT
 	d.date_ad, d.date_bs, d.fiscal_year_bs, d.month_name_bs,
 	mg.metric_name,

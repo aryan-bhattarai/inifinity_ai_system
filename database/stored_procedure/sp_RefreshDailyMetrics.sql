@@ -1,8 +1,9 @@
 -- Refresh Stored Procedure (runs daily after the COPOMIS dump):
-CREATE PROCEDURE sp_RefreshDailyMetrics @target_date DATE
+CREATE OR ALTER PROCEDURE sp_RefreshDailyMetrics @target_date DATE
 AS 
 BEGIN
 	DECLARE @date_id INT = CONVERT(INT, FORMAT(@target_date, 'yyyyMMdd'));
+    DELETE FROM AGG_DAILY_METRICS WHERE date_id = @date_id;
 
 	-- Calculate composite metrics
 	INSERT INTO AGG_DAILY_METRICS (date_id, branch_id, metric_group_id, metric_value)
@@ -59,8 +60,8 @@ BEGIN
 	-- Same date prior year
 	OUTER APPLY (
 		SELECT TOP 1 metric_value FROM AGG_DAILY_METRICS
-		WHERE metric_group_id = m.branch_id
-		AND branch_id = m.metric_group_id
+		WHERE metric_group_id = m.metric_group_id
+		AND branch_id = m.branch_id
 		AND date_id BETWEEN @date_id - 10100 AND @date_id - 9900 -- ~1 year ago
 		ORDER BY ABS(date_id - (@date_id - 10000))
 	) py
