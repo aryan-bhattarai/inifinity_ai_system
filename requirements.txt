@@ -1,3 +1,4 @@
+# LLM & Agent Framework
 langchain
 langchain-core
 langchain-groq
@@ -5,21 +6,45 @@ langchain-openai
 langchain-google-genai
 langgraph
 langgraph-checkpoint-sqlite
-pytest
-pytest-asyncio
-httpx
-psutil
+
+# Web Interface & API Gateway
+fastapi
+uvicorn
+sse-starlette
+PyJWT
+python-multipart
+streamlit
+
+# Environment & Configuration
+python-dotenv
 pydantic
 pydantic-settings
-pyodbc
-redis
-sqlglot
+
+# Database & Data Processing
 sqlalchemy
+pyodbc
+sqlglot
 sqlparse
-tiktoken
+pandas
+
+# Caching & Memory
+redis
+
+# Security & RPC Communication
 grpcio
 grpcio-tools
-matplotlib
+protobuf
 
+# Data Visualization
+matplotlib
 plotly
 kaleido
+
+# System & Utilities
+httpx
+psutil
+tiktoken
+
+# Testing
+pytest
+pytest-asyncio
