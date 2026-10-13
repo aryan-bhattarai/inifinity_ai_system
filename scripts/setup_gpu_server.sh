@@ -89,7 +89,7 @@ if [ ! -f "server.crt" ] || [ ! -f "server.key" ]; then
         -keyout server.key -out server.crt \
         -days 365 -nodes \
         -subj "/CN=localhost" \
-        -addext "subjectAltName=DNS:localhost,IP:127.0.0.1" \
+        -addext "subjectAltName=DNS:localhost,IP:127.0.0.1,IP:192.168.10.121" \
         2>/dev/null
     echo "  Generated server.crt and server.key"
 else
