@@ -44,6 +44,7 @@ class Settings(BaseSettings):
     # Security Services
     LLM_GUARD_GRPC_URL: str = "localhost:50051"
     LLM_GUARD_GRPC_TOKEN: str = ""
+    LLM_GUARD_GRPC_TIMEOUT: float = 5.0  # Timeout (seconds) for LLM Guard gRPC calls
 
     # Application environment settings
     APP_ENV: str = "development"

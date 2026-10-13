@@ -1,0 +1,125 @@
+{
+    "root_group": {
+        "groups": {},
+        "checks": {
+                "ScanInput status OK": {
+                    "fails": 24,
+                    "name": "ScanInput status OK",
+                    "path": "::ScanInput status OK",
+                    "id": "18ae40f9896b865d250527ef9d3b08e2",
+                    "passes": 240
+                },
+                "ScanOutput status OK": {
+                    "name": "ScanOutput status OK",
+                    "path": "::ScanOutput status OK",
+                    "id": "b14418cd1cbb52e077b6ff9259174168",
+                    "passes": 71,
+                    "fails": 0
+                },
+                "Health status OK": {
+                    "name": "Health status OK",
+                    "path": "::Health status OK",
+                    "id": "78ac533d2d5b89db8a89f8e5caa086ae",
+                    "passes": 34,
+                    "fails": 0
+                }
+            },
+        "name": "",
+        "path": "",
+        "id": "d41d8cd98f00b204e9800998ecf8427e"
+    },
+    "metrics": {
+        "grpc_error_count": {
+            "count": 24,
+            "rate": 0.21308098881039014
+        },
+        "scan_success_rate": {
+            "passes": 345,
+            "fails": 24,
+            "thresholds": {
+                "rate>0.90": false
+            },
+            "value": 0.9349593495934959
+        },
+        "vus_max": {
+            "value": 30,
+            "min": 30,
+            "max": 30
+        },
+        "health_duration": {
+            "max": 3942,
+            "p(90)": 3301.1,
+            "p(95)": 3440.7,
+            "p(99)": 3802.7400000000007,
+            "avg": 1102.6470588235295,
+            "min": 4,
+            "med": 13
+        },
+        "iteration_duration": {
+            "p(95)": 8084.66056,
+            "p(99)": 8132.875776,
+            "avg": 3348.714734688346,
+            "min": 68.0646,
+            "med": 3018.8108,
+            "max": 8147.9156,
+            "p(90)": 6972.2305400000005
+        },
+        "iterations": {
+            "count": 369,
+            "rate": 3.2761202029597483
+        },
+        "vus": {
+            "value": 6,
+            "min": 1,
+            "max": 30
+        },
+        "grpc_req_duration": {
+            "p(99)": 7106.176836000001,
+            "avg": 2909.874347826088,
+            "min": 0.6091,
+            "med": 2606.984,
+            "max": 7923.0706,
+            "p(90)": 6293.66812,
+            "p(95)": 6751.5085800000015,
+            "thresholds": {
+                "p(95)<5000": true
+            }
+        },
+        "checks": {
+            "passes": 345,
+            "fails": 24,
+            "value": 0.9349593495934959
+        },
+        "data_sent": {
+            "count": 161691,
+            "rate": 1435.5532567391997
+        },
+        "scan_output_duration": {
+            "avg": 1432.943661971831,
+            "min": 4,
+            "med": 402,
+            "max": 6066,
+            "p(90)": 4128,
+            "p(95)": 5084,
+            "p(99)": 6003
+        },
+        "scan_input_duration": {
+            "min": 344,
+            "med": 3532.5,
+            "max": 8001,
+            "p(90)": 7205.8,
+            "p(95)": 8000,
+            "p(99)": 8000,
+            "avg": 4002.5757575757575
+        },
+        "threats_blocked_rate": {
+            "passes": 37,
+            "fails": 203,
+            "value": 0.15416666666666667
+        },
+        "data_received": {
+            "rate": 2204.704599348438,
+            "count": 248323
+        }
+    }
+}

@@ -58,12 +58,17 @@ class AnalyticsGuardClient:
                 channel_credentials,
                 options=(("grpc.ssl_target_name_override", "localhost"),),
             )
+            cls._instance.timeout = float(
+                getattr(cls._instance.settings, "LLM_GUARD_GRPC_TIMEOUT", 5.0)
+            )
             cls._instance.stub = analytics_guard_pb2_grpc.AnalyticsGuardStub(
                 cls._instance.channel
             )
         return cls._instance
 
-    def scan_input(self, user_query: str) -> tuple[bool, str, str]:
+    def scan_input(
+        self, user_query: str, timeout: float | None = None
+    ) -> tuple[bool, str, str]:
         """
         Sends the user query to the LLM Guard input pipeline.
         Returns: (allowed: bool, sanitized_text: str, reason: str)
@@ -72,16 +77,29 @@ class AnalyticsGuardClient:
         request = analytics_guard_pb2.InputRequest(
             user_query=user_query, request_id=req_id
         )
+        call_timeout = float(timeout if timeout is not None else self.timeout)
         try:
-            response = self.stub.ScanInput(request)
+            response = self.stub.ScanInput(request, timeout=call_timeout)
             return response.allowed, response.sanitized_text, response.reason
         except grpc.RpcError as e:
+            code = e.code() if hasattr(e, "code") else None
+            details = e.details() if hasattr(e, "details") else str(e)
+            if code == grpc.StatusCode.DEADLINE_EXCEEDED:
+                self.logger.error(
+                    "gRPC ScanInput Timeout",
+                    metadata={"error": f"Request exceeded deadline of {call_timeout}s"},
+                )
+                raise TimeoutError(
+                    f"LLM Guard ScanInput timed out after {call_timeout}s"
+                )
             self.logger.error("gRPC ScanInput Error", metadata={"error": str(e)})
             raise ConnectionError(
-                f"Failed to connect to LLM Guard server: {e.details()}"
+                f"Failed to connect to LLM Guard server: {details}"
             )
 
-    def scan_output(self, user_query: str, model_output: str) -> tuple[bool, str, str]:
+    def scan_output(
+        self, user_query: str, model_output: str, timeout: float | None = None
+    ) -> tuple[bool, str, str]:
         """
         Sends the model output to the LLM Guard output pipeline.
         Returns: (allowed: bool, sanitized_text: str, reason: str)
@@ -90,11 +108,22 @@ class AnalyticsGuardClient:
         request = analytics_guard_pb2.OutputRequest(
             user_query=user_query, model_output=model_output, request_id=req_id
         )
+        call_timeout = float(timeout if timeout is not None else self.timeout)
         try:
-            response = self.stub.ScanOutput(request)
+            response = self.stub.ScanOutput(request, timeout=call_timeout)
             return response.allowed, response.sanitized_text, response.reason
         except grpc.RpcError as e:
+            code = e.code() if hasattr(e, "code") else None
+            details = e.details() if hasattr(e, "details") else str(e)
+            if code == grpc.StatusCode.DEADLINE_EXCEEDED:
+                self.logger.error(
+                    "gRPC ScanOutput Timeout",
+                    metadata={"error": f"Request exceeded deadline of {call_timeout}s"},
+                )
+                raise TimeoutError(
+                    f"LLM Guard ScanOutput timed out after {call_timeout}s"
+                )
             self.logger.error("gRPC ScanOutput Error", metadata={"error": str(e)})
             raise ConnectionError(
-                f"Failed to connect to LLM Guard server: {e.details()}"
+                f"Failed to connect to LLM Guard server: {details}"
             )

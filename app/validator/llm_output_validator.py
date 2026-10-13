@@ -36,7 +36,7 @@ class OutputValidator:
             allowed, sanitized_text, reason = client.scan_output(prompt, result)
         except Exception as e:
             self.logger.error(
-                "Failed to connect to LLM Guard for output, failing open.",
+                "Failed to scan output via LLM Guard (network error or timeout), failing open.",
                 metadata={"error": str(e)},
             )
             allowed, sanitized_text, reason = True, result, ""

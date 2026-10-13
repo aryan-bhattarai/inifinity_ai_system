@@ -25,7 +25,7 @@ class SecurityPipeline:
             allowed, sanitized_text, reason = self.guard_client.scan_input(raw_input)
         except Exception as e:
             self.logger.error(
-                "Failed to connect to LLM Guard, failing open for development.",
+                "Failed to scan input via LLM Guard (network error or timeout), failing open.",
                 metadata={"error": str(e)},
             )
             allowed, sanitized_text, reason = True, raw_input, ""
