@@ -1,0 +1,7 @@
+{
+  "version": "list-price-2026-10-26-unverified",
+  "_comment": "USD per 1,000,000 tokens, keyed by the model name the provider reports. Models missing here are recorded with cost 0. gpt-4o-mini is the public OpenAI list price entered for testing; verify against your provider's (e.g. OpenRouter) current rate and bump 'version' whenever prices change.",
+  "models": {
+    "gpt-4o-mini": { "input_per_million": 0.15, "output_per_million": 0.60 }
+  }
+}

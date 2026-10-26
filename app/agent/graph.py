@@ -13,6 +13,7 @@ from app.agent.nodes.load_memory_node import load_memory_node
 from app.agent.nodes.output_sanitization_node import output_sanitization_node
 from app.agent.nodes.response_tagger_node import response_tagger_node
 from app.agent.nodes.result_validator_node import result_validator_node
+from app.agent.nodes.persist_conversation_node import create_persist_conversation_node
 from app.agent.nodes.save_memory_node import save_memory_node
 from app.agent.nodes.scope_guard_node import scope_guard_node
 from app.agent.nodes.security_fallback_node import security_fallback_node
@@ -56,6 +57,10 @@ from app.agent.nodes.date_resolver_node import (
 
 from app.agent.state import AgentState
 from app.config import get_settings
+from app.repositories.conversation_repository import ConversationLogRepository
+from app.repositories.factory import create_conversation_log_repository
+from app.usage.factory import create_cost_calculator
+from app.usage.pricing import CostCalculator
 
 MAX_RETRIES = get_settings().MAX_TOOL_RETRIES
 MAX_TOTAL_TOOL_CALLS = get_settings().MAX_TOTAL_TOOL_CALLS
@@ -125,11 +130,24 @@ def route_from_date_resolver(state: AgentState) -> str:
     return "balance_executor_node"
 
 def check_output_security(state: AgentState) -> str:
-    return "security_fallback_node" if state.get("security_violation") else "save_memory_node"
+    return "security_fallback_node" if state.get("security_violation") else "persist_conversation_node"
 
 # --- Graph Builder ---
 
-def build_graph() -> StateGraph:
+def build_graph(
+    conversation_repository: ConversationLogRepository | None = None,
+    cost_calculator: CostCalculator | None = None,
+) -> StateGraph:
+    """Builds the agent graph.
+
+    Conversation logging dependencies are injectable for tests; by default they are
+    created from settings (and logging is skipped if the audit credential is unset).
+    """
+    if conversation_repository is None:
+        conversation_repository = create_conversation_log_repository()
+    if cost_calculator is None:
+        cost_calculator = create_cost_calculator()
+
     workflow = StateGraph(AgentState)
 
     workflow.add_node("load_memory_node", load_memory_node)
@@ -181,6 +199,10 @@ def build_graph() -> StateGraph:
     workflow.add_node("output_sanitization_node", output_sanitization_node)
     workflow.add_node("graceful_fallback_node", graceful_fallback_node)
     workflow.add_node("security_fallback_node", security_fallback_node)
+    workflow.add_node(
+        "persist_conversation_node",
+        create_persist_conversation_node(conversation_repository, cost_calculator),
+    )
     workflow.add_node("save_memory_node", save_memory_node)
 
     workflow.set_entry_point("load_memory_node")
@@ -202,8 +224,9 @@ def build_graph() -> StateGraph:
     workflow.add_edge("response_tagger_node", "output_sanitization_node")
     workflow.add_conditional_edges("output_sanitization_node", check_output_security)
 
-    workflow.add_edge("graceful_fallback_node", "save_memory_node")
-    workflow.add_edge("security_fallback_node", "save_memory_node")
+    workflow.add_edge("graceful_fallback_node", "persist_conversation_node")
+    workflow.add_edge("security_fallback_node", "persist_conversation_node")
+    workflow.add_edge("persist_conversation_node", "save_memory_node")
     workflow.add_edge("save_memory_node", END)
 
     workflow = workflow.compile()

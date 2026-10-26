@@ -105,9 +105,11 @@ Content-Type: application/json
 Authorization: Bearer <your_jwt_token>
 
 {
-  "message": "What is our CD ratio today?"
+  "message": "What is our CD ratio today?",
+  "conversation_id": "8d4d8f55-6a27-4f0e-9a0b-4a3d3f6c9a11"
 }
 ```
+`conversation_id` is optional (UUID). Omit it to start a new conversation; send the value returned in the `done` event to continue one. Each turn is logged per user (message, response, tokens, cost in USD, models used) in `dbo.conversation_turns`.
 
 **Response Stream (Text/Event-Stream):**
 The server will leave the connection open and push events sequentially.
@@ -120,11 +122,11 @@ event: token
 data: {"text": "### Current CD Ratio Analysis\n\nAs of July 15, the CD ratio is 102.55%."}
 
 event: done
-data: {}
+data: {"conversation_id": "8d4d8f55-6a27-4f0e-9a0b-4a3d3f6c9a11"}
 ```
 
 ### Stream Event Types:
 1. `tool_start`: Emitted when the AI decides to query the database. (Useful for showing a "Thinking..." or "Querying database..." spinner in the UI).
 2. `token`: Emitted when the AI outputs text. Contains the Markdown chunk in `{"text": "..."}`.
 3. `chart`: Emitted if the AI successfully generates a data visualization. Contains raw SVG code in `{"svg": "<svg>...</svg>", "title": "..."}`.
-4. `done`: Emitted when the AI has completely finished answering the prompt. Close the connection.
+4. `done`: Emitted when the AI has completely finished answering the prompt. Contains the `conversation_id` to send with the next message. Close the connection.

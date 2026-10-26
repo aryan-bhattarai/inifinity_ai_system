@@ -101,6 +101,13 @@ class Settings(BaseSettings):
     SQL_USER: str | None = None
     SQL_PASSWORD: str | None = None
 
+    # Conversation log (write-only audit credential, INSERT on dbo.conversation_turns only).
+    # Persistence is disabled unless both are set; the read credential above is never reused.
+    SQL_AUDIT_USER: str | None = None
+    SQL_AUDIT_PASSWORD: str | None = None
+    CONVERSATION_LOG_ENABLED: bool = True
+    MODEL_PRICING_FILE: str = "config/model_pricing.json"  # relative to project root
+
     @model_validator(mode="after")
     def resolve_network_targets(self) -> "Settings":
         # 1. Resolve LLM_GUARD_GRPC_URL from LLM_GUARD_TARGET if not explicitly set

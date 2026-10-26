@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from typing import List
+from uuid import UUID
 
 class LoginRequest(BaseModel):
     user_id: str
@@ -14,6 +15,7 @@ class TokenResponse(BaseModel):
 
 class ChatRequest(BaseModel):
     message: str
+    conversation_id: UUID | None = None  # omit to start a new conversation
 
 class QuickQuestionRequest(BaseModel):
     question_id: str
