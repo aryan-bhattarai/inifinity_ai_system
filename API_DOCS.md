@@ -130,3 +130,28 @@ data: {"conversation_id": "8d4d8f55-6a27-4f0e-9a0b-4a3d3f6c9a11"}
 2. `token`: Emitted when the AI outputs text. Contains the Markdown chunk in `{"text": "..."}`.
 3. `chart`: Emitted if the AI successfully generates a data visualization. Contains raw SVG code in `{"svg": "<svg>...</svg>", "title": "..."}`.
 4. `done`: Emitted when the AI has completely finished answering the prompt. Contains the `conversation_id` to send with the next message. Close the connection.
+
+## 3. Chat History
+Previous chats are scoped to the authenticated user (JWT). Only chat conversations are listed; quick questions are not. History is the logged text of each exchange: charts and tool outputs are not replayed.
+
+### `GET /api/conversations?limit=20&before=<cursor>`
+Newest activity first. `limit` is 1-50 (default 20). Pass the previous page's `next_before` as `before` to get the next page; `next_before` is `null` on the last page.
+```json
+{
+  "items": [
+    {"conversation_id": "8d4d8f55-6a27-4f0e-9a0b-4a3d3f6c9a11", "title": "What is our deposits balance today?",
+     "started_at": "2026-10-26T10:09:01Z", "last_activity_at": "2026-10-26T10:09:33Z", "turn_count": 2}
+  ],
+  "next_before": null
+}
+```
+
+### `GET /api/conversations/{conversation_id}`
+Returns the turns oldest first. A conversation that does not exist **or belongs to another user** returns `404`. A storage outage returns `503`.
+```json
+{"conversation_id": "8d4d...", "turns": [
+  {"turn_id": 3, "user_message": "...", "assistant_response": "...", "status": "ok", "created_at": "2026-10-26T10:09:01Z"}
+]}
+```
+To continue a past chat, send its `conversation_id` with the next `POST /api/chat/stream`. The model only remembers what is still in short-term memory (24h).
+

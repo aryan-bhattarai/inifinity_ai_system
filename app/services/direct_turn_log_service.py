@@ -4,7 +4,11 @@ from decimal import Decimal
 
 from app.logger.base import Logger
 from app.logger.console import ConsoleLogger
-from app.models.conversation_turn import ConversationTurnRecord, TurnStatus
+from app.models.conversation_turn import (
+    QUICK_QUESTION_ROUTE_PREFIX,
+    ConversationTurnRecord,
+    TurnStatus,
+)
 from app.repositories.conversation_repository import (
     ConversationLogRepository,
     ConversationLogWriteError,
@@ -12,7 +16,6 @@ from app.repositories.conversation_repository import (
 
 MILLISECONDS_PER_SECOND = 1000
 NO_PRICING_VERSION = "n/a"
-QUICK_QUESTION_ROUTE_PREFIX = "quick_question"
 UNSANITIZED_MESSAGE_PLACEHOLDER = "[withheld: request failed before input sanitization]"
 FAILED_RESPONSE = "[request failed before a response was produced]"
 

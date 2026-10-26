@@ -1,27 +1,40 @@
 import json
 import asyncio
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Query
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from sse_starlette.sse import EventSourceResponse
 from langchain_core.messages import HumanMessage, AIMessage, ToolMessage
 
 from app.api.auth import create_access_token, get_current_user
-from app.api.models import LoginRequest, TokenResponse, ChatRequest, QuickQuestionRequest
+from app.api.models import (
+    ChatRequest,
+    ConversationListResponse,
+    ConversationResponse,
+    LoginRequest,
+    QuickQuestionRequest,
+    TokenResponse,
+)
 from app.api.quick_questions_handler import QUICK_QUESTIONS, execute_quick_question
 from app.services.user_service import UserService, UserContext
-from app.agent.config_keys import (
-    CONVERSATION_ID_KEY,
-    THREAD_ID_KEY,
-    TURN_STARTED_AT_KEY,
-    USAGE_COLLECTOR_KEY,
-    USER_CONTEXT_KEY,
-)
+from app.agent.config_keys import TURN_STARTED_AT_KEY
 from app.agent.graph import build_graph
+from app.agent.turn_config import build_turn_config
 from app.models.conversation_turn import TurnStatus
-from app.repositories.factory import create_conversation_log_repository
+from app.repositories.conversation_history_repository import ConversationHistoryReadError
+from app.repositories.factory import (
+    create_conversation_history_repository,
+    create_conversation_log_repository,
+)
+from app.services.conversation_history_service import (
+    ConversationHistoryService,
+    ConversationNotFoundError,
+    DEFAULT_PAGE_SIZE,
+    MAX_PAGE_SIZE,
+)
 from app.services.direct_turn_log_service import DirectTurnLogService
 from app.usage.callback import UsageCallbackHandler
 
@@ -39,6 +52,7 @@ app.add_middleware(
 user_service = UserService()
 conversation_log_repository = create_conversation_log_repository()
 direct_turn_log = DirectTurnLogService(conversation_log_repository)
+conversation_history_service = ConversationHistoryService(create_conversation_history_repository())
 graph = build_graph(conversation_repository=conversation_log_repository)
 QUICK_QUESTION_TEXT_BY_ID = {q["id"]: q["question"] for q in QUICK_QUESTIONS}
 
@@ -92,6 +106,37 @@ async def quick_chat(req: QuickQuestionRequest, user: UserContext = Depends(get_
     log_turn(response_md, TurnStatus.OK)
     return {"response": response_md}
 
+@app.get("/api/conversations", response_model=ConversationListResponse)
+async def list_conversations(
+    limit: int = Query(DEFAULT_PAGE_SIZE, ge=1, le=MAX_PAGE_SIZE),
+    before: datetime | None = Query(None, description="Cursor: the `next_before` of the previous page"),
+    user: UserContext = Depends(get_current_user),
+):
+    """The authenticated user's previous chats, newest activity first."""
+    if before is not None and before.tzinfo is None:
+        before = before.replace(tzinfo=timezone.utc)
+    try:
+        page = await run_in_threadpool(
+            conversation_history_service.list_conversations, user.user_id, limit, before
+        )
+    except ConversationHistoryReadError:
+        raise HTTPException(status_code=503, detail="Conversation history is temporarily unavailable")
+    return ConversationListResponse.from_page(page)
+
+@app.get("/api/conversations/{conversation_id}", response_model=ConversationResponse)
+async def get_conversation(conversation_id: UUID, user: UserContext = Depends(get_current_user)):
+    """All turns of one of the authenticated user's chats, oldest first."""
+    try:
+        turns = await run_in_threadpool(
+            conversation_history_service.get_conversation, user.user_id, conversation_id
+        )
+    except ConversationNotFoundError:
+        # Same answer for "missing" and "someone else's": existence is never leaked.
+        raise HTTPException(status_code=404, detail="Conversation not found")
+    except ConversationHistoryReadError:
+        raise HTTPException(status_code=503, detail="Conversation history is temporarily unavailable")
+    return ConversationResponse.from_turns(str(conversation_id), turns)
+
 @app.post("/api/chat/stream")
 async def chat_stream(req: ChatRequest, user: UserContext = Depends(get_current_user)):
     """
@@ -105,20 +150,10 @@ async def chat_stream(req: ChatRequest, user: UserContext = Depends(get_current_
         # Configuration enforces branch access and memory isolation per user.
         # The thread id embeds the user id, so a conversation id can never reach
         # another user's memory or log rows.
-        config = {
-            "callbacks": [usage_collector],
-            "configurable": {
-                THREAD_ID_KEY: f"user_{user.user_id}:{conversation_id}",
-                CONVERSATION_ID_KEY: conversation_id,
-                TURN_STARTED_AT_KEY: datetime.now(timezone.utc),
-                USAGE_COLLECTOR_KEY: usage_collector,
-                USER_CONTEXT_KEY: {
-                    "user_id": user.user_id,
-                    "full_name": user.full_name,
-                    "allowed_branches": list(user.allowed_branches)
-                }
-            }
-        }
+        config = build_turn_config(
+            user.user_id, user.full_name, user.allowed_branches,
+            conversation_id, usage_collector,
+        )
 
         try:
             # We use astream with stream_mode="messages" because the graph nodes

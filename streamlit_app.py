@@ -10,8 +10,16 @@ load_dotenv()
 from langchain_core.callbacks import BaseCallbackHandler
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
+from uuid import uuid4
+
 from app.agent.graph import build_graph
+from app.agent.turn_config import build_turn_config
+from app.repositories.factory import create_conversation_history_repository
+from app.services.conversation_history_service import ConversationHistoryService
 from app.services.user_service import UserService
+from app.usage.callback import UsageCallbackHandler
+
+HISTORY_PAGE_SIZE = 15
 
 
 class StreamlitTokenHandler(BaseCallbackHandler):
@@ -39,9 +47,62 @@ if "chat_history" not in st.session_state:
     st.session_state.chat_history = []
 
 
+if "conversation_id" not in st.session_state:
+    st.session_state.conversation_id = str(uuid4())
+
+if "active_user_id" not in st.session_state:
+    st.session_state.active_user_id = None
+
+
 # Initialize UserService
 if "user_service" not in st.session_state:
     st.session_state.user_service = UserService()
+
+if "history_service" not in st.session_state:
+    st.session_state.history_service = ConversationHistoryService(
+        create_conversation_history_repository()
+    )
+
+
+def start_new_chat() -> None:
+    st.session_state.conversation_id = str(uuid4())
+    st.session_state.chat_history = []
+
+
+def open_past_chat(conversation_id: str) -> None:
+    """Loads a stored conversation (text only) and continues it under the same id."""
+    user_id = st.session_state.current_user_context["user_id"]
+    turns = st.session_state.history_service.get_conversation(user_id, conversation_id)
+    history = []
+    for turn in turns:
+        history.append(HumanMessage(content=turn.user_message))
+        history.append(AIMessage(content=turn.assistant_response))
+    st.session_state.chat_history = history
+    st.session_state.conversation_id = conversation_id
+
+
+def render_past_chats(user_id: str) -> None:
+    st.header("💬 Your chats")
+    st.button("➕ New chat", on_click=start_new_chat, use_container_width=True)
+    try:
+        page = st.session_state.history_service.list_conversations(
+            user_id, limit=HISTORY_PAGE_SIZE
+        )
+    except Exception as e:
+        st.warning(f"Could not load previous chats: {e}")
+        return
+    if not page.items:
+        st.caption("No previous chats yet.")
+    for item in page.items:
+        is_current = item.conversation_id == st.session_state.conversation_id
+        st.button(
+            f"{'▶ ' if is_current else ''}{item.title}",
+            key=f"chat_{item.conversation_id}",
+            help=f"{item.turn_count} message(s) · {item.last_activity_at:%Y-%m-%d %H:%M} UTC",
+            on_click=open_past_chat,
+            args=(item.conversation_id,),
+            use_container_width=True,
+        )
 
 with st.sidebar:
     st.header("🔑 Login (Demo)")
@@ -66,6 +127,14 @@ with st.sidebar:
             
             st.success(f"Logged in as: {ctx.full_name}")
             st.info(f"Authorized Branches: {', '.join(ctx.allowed_branches)}")
+
+            # Never show one user's chat to another after switching profiles.
+            if st.session_state.active_user_id != ctx.user_id:
+                st.session_state.active_user_id = ctx.user_id
+                start_new_chat()
+
+            st.markdown("---")
+            render_past_chats(ctx.user_id)
             
     except Exception as e:
         st.error(f"Failed to load users: {e}")
@@ -130,15 +199,17 @@ if prompt := st.chat_input("Ask a question about the cooperative's finances...")
         try:
             # Get current user context
             user_ctx = st.session_state.get("current_user_context", None)
-            thread_id = f"user_{user_ctx['user_id']}" if user_ctx else "streamlit_user"
-            
-            config = {
-                "configurable": {
-                    "thread_id": thread_id,
-                    "presenter_callback": stream_handler,
-                    "user_context": user_ctx,
-                }
-            }
+            if not user_ctx:
+                raise RuntimeError("Select a user profile before chatting.")
+
+            config = build_turn_config(
+                user_ctx["user_id"],
+                user_ctx["full_name"],
+                user_ctx["allowed_branches"],
+                st.session_state.conversation_id,
+                UsageCallbackHandler(),
+                extra_configurable={"presenter_callback": stream_handler},
+            )
             final_state = st.session_state.graph_app.invoke(
                 {"user_input": prompt}, config=config
             )
@@ -197,6 +268,9 @@ if prompt := st.chat_input("Ask a question about the cooperative's finances...")
                     cols[0].caption(f"**Category:** 📂 {query_tag.get('category', '')}")
                     cols[1].caption(f"**Intent:** 🎯 {query_tag.get('intent', '')}")
                     cols[2].caption(f"**Complexity:** 📊 {query_tag.get('complexity', '')}")
+
+            # Refresh the sidebar so a new chat appears in the list immediately.
+            st.rerun()
 
         except Exception as e:
             st.error(f"Execution Error: {e}")

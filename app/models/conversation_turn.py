@@ -6,6 +6,9 @@ from enum import StrEnum
 from app.usage.models import LLMCallCost
 
 
+QUICK_QUESTION_ROUTE_PREFIX = "quick_question"
+
+
 class TurnStatus(StrEnum):
     OK = "ok"
     SECURITY_BLOCKED = "security_blocked"
