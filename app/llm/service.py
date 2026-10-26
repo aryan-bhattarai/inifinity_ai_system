@@ -151,10 +151,25 @@ class LLMService:
         configurable = config.get("configurable", {})
         cb = configurable.get("presenter_callback")
         if cb:
-            callbacks = list(config.get("callbacks") or [])
-            if cb not in callbacks:
-                callbacks.append(cb)
-                return {**config, "callbacks": callbacks}
+            raw_cbs = config.get("callbacks")
+            if raw_cbs is None:
+                return {**config, "callbacks": [cb]}
+            elif isinstance(raw_cbs, list):
+                if cb not in raw_cbs:
+                    return {**config, "callbacks": [*raw_cbs, cb]}
+            elif hasattr(raw_cbs, "add_handler"):
+                handlers = getattr(raw_cbs, "handlers", [])
+                if cb not in handlers:
+                    raw_cbs.add_handler(cb)
+                return config
+            else:
+                try:
+                    callbacks = list(raw_cbs)
+                    if cb not in callbacks:
+                        callbacks.append(cb)
+                        return {**config, "callbacks": callbacks}
+                except TypeError:
+                    pass
         return config
 
     # --- Synchronous Invocation ---

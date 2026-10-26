@@ -251,6 +251,38 @@ class TestLLMService(unittest.TestCase):
         self.assertIn("callbacks", normalized)
         self.assertIn(mock_handler, normalized["callbacks"])
 
+    def test_normalize_config_with_callback_manager(self):
+        from langchain_core.callbacks import CallbackManager, BaseCallbackHandler
+        mock_handler = BaseCallbackHandler()
+        manager = CallbackManager([])
+        config = {
+            "callbacks": manager,
+            "configurable": {
+                "thread_id": "123",
+                "presenter_callback": mock_handler,
+            },
+        }
+
+        normalized = LLMService._normalize_config(config)
+        self.assertIs(normalized["callbacks"], manager)
+        self.assertIn(mock_handler, manager.handlers)
+
+    def test_normalize_config_with_existing_list(self):
+        existing_handler = MagicMock()
+        mock_handler = MagicMock()
+        config = {
+            "callbacks": [existing_handler],
+            "configurable": {
+                "thread_id": "123",
+                "presenter_callback": mock_handler,
+            },
+        }
+
+        normalized = LLMService._normalize_config(config)
+        self.assertEqual(len(normalized["callbacks"]), 2)
+        self.assertIn(existing_handler, normalized["callbacks"])
+        self.assertIn(mock_handler, normalized["callbacks"])
+
 
 if __name__ == "__main__":
     unittest.main()

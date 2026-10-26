@@ -25,10 +25,12 @@ TIERS = [
 ]
 
 def run_tier(vus: int, duration: str, summary_file: Path) -> bool:
+    grpc_host = os.environ.get("GRPC_HOST", "localhost:50050")
     cmd = [
         "k6", "run",
         "--insecure-skip-tls-verify",
         "--env", "PROFILE=fixed",
+        "--env", f"GRPC_HOST={grpc_host}",
         "--env", f"VUS={vus}",
         "--env", f"DURATION={duration}",
         f"--summary-export={summary_file}",

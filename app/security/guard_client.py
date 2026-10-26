@@ -33,15 +33,23 @@ class AnalyticsGuardClient:
             cls._instance.logger = ConsoleLogger(name="AnalyticsGuardClient")
             cls._instance.settings = get_settings()
 
-            # Load the self-signed server certificate (placeholder path)
+            # Load the self-signed server certificate
+            cert_path = getattr(cls._instance.settings, "LLM_GUARD_CERT_PATH", "server.crt")
             try:
-                with open("server.crt", "rb") as f:
+                with open(cert_path, "rb") as f:
                     root_cert = f.read()
             except FileNotFoundError:
-                cls._instance.logger.warning(
-                    "server.crt not found! gRPC connection will fail. Please place the generated certificate here."
-                )
-                root_cert = b""
+                # Check repo root
+                repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                fallback_path = os.path.join(repo_root, "server.crt")
+                if os.path.exists(fallback_path):
+                    with open(fallback_path, "rb") as f:
+                        root_cert = f.read()
+                else:
+                    cls._instance.logger.warning(
+                        f"server.crt not found at '{cert_path}' or '{fallback_path}'! gRPC connection will fail."
+                    )
+                    root_cert = b""
 
             ssl_credentials = grpc.ssl_channel_credentials(root_certificates=root_cert)
 
