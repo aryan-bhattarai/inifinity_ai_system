@@ -1,0 +1,158 @@
+#!/bin/bash
+# ==============================================================================
+# INFINITY AI - MASTER SERVICE LAUNCHER
+# Orchestrates startup order:
+#   0. Redis (system service, short-term memory for the backend)
+#   1. LLM Guard GPU Cluster (3 Replicas + Load Balancer on Port 50050)
+#   2. Main Backend Project (FastAPI on Port 8090 or configured API_PORT)
+# ==============================================================================
+
+GUARD_DIR="$HOME/infinity_ai_guard"
+MAIN_DIR="$HOME/infinity_ai_main"
+
+redis_url() {
+    grep -E '^[[:space:]]*REDIS_URL=' "$MAIN_DIR/.env" | tail -n 1 | cut -d '=' -f2- | tr -d ' "\r'
+}
+
+redis_alive() {
+    local url password hostport
+    url="$(redis_url)"
+    password="$(echo "$url" | sed -nE 's#^redis://[^:@]*:([^@]*)@.*#\1#p')"
+    hostport="$(echo "$url" | sed -E 's#^redis://([^@]*@)?([^/]+).*#\2#')"
+    REDISCLI_AUTH="$password" redis-cli -h "${hostport%%:*}" -p "${hostport##*:}" ping 2>/dev/null | grep -q PONG
+}
+
+ensure_redis() {
+    if redis_alive; then
+        echo "  [OK] Redis already running."
+        return 0
+    fi
+    echo "  Redis not responding. Attempting to start redis-server..."
+    sudo -n systemctl start redis-server 2>/dev/null || systemctl start redis-server 2>/dev/null || true
+    local attempts=0
+    while ! redis_alive; do
+        sleep 1
+        attempts=$((attempts + 1))
+        if [ "$attempts" -ge 10 ]; then
+            echo "[ERROR] Redis is not reachable using REDIS_URL from $MAIN_DIR/.env."
+            echo "        Start it with: sudo systemctl start redis-server (and check the password in REDIS_URL)."
+            return 1
+        fi
+    done
+    echo "  [OK] Redis started."
+}
+
+start_all() {
+    local custom_port="$1"
+    echo "=================================================================="
+    echo "       Starting Infinity AI System on GPU Server                  "
+    echo "=================================================================="
+
+    # --- Step 1: Ensure Redis is running ---
+    echo ""
+    echo "[Step 1/3] Checking Redis (short-term memory)..."
+    ensure_redis || exit 1
+
+    # --- Step 2: Start LLM Guard GPU Cluster ---
+    echo ""
+    echo "[Step 2/3] Launching 3-Replica LLM Guard Cluster (RTX 2080)..."
+    if [ -f "$GUARD_DIR/scripts/launch_replicas.sh" ]; then
+        "$GUARD_DIR/scripts/launch_replicas.sh" --gpu
+    else
+        echo "[ERROR] Guard launcher not found at: $GUARD_DIR/scripts/launch_replicas.sh"
+        exit 1
+    fi
+
+    # Wait for Load Balancer on port 50050 to respond
+    echo "Waiting for Load Balancer (Port 50050) to initialize..."
+    local attempts=0
+    local max_attempts=15
+    while ! nc -z 127.0.0.1 50050 2>/dev/null; do
+        sleep 1
+        attempts=$((attempts + 1))
+        if [ "$attempts" -ge "$max_attempts" ]; then
+            echo "[WARNING] Port 50050 not responding yet. Proceeding with backend startup..."
+            break
+        fi
+    done
+    if nc -z 127.0.0.1 50050 2>/dev/null; then
+        echo "  [OK] Guard Cluster active on port 50050."
+    fi
+
+    # --- Step 3: Start Main Backend Project ---
+    echo ""
+    echo "[Step 3/3] Launching Main Backend Project..."
+    if [ -f "$MAIN_DIR/launch_main.sh" ]; then
+        "$MAIN_DIR/launch_main.sh" --start "$custom_port"
+    else
+        echo "[ERROR] Main launcher not found at: $MAIN_DIR/launch_main.sh"
+        exit 1
+    fi
+
+    echo ""
+    echo "=================================================================="
+    echo "       System Startup Complete!                                   "
+    echo "=================================================================="
+    status_all
+}
+
+stop_all() {
+    echo "=================================================================="
+    echo "       Stopping Infinity AI System                                "
+    echo "=================================================================="
+    
+    # 1. Stop Main Backend first
+    if [ -f "$MAIN_DIR/launch_main.sh" ]; then
+        echo "[1/2] Stopping Main Backend..."
+        "$MAIN_DIR/launch_main.sh" --stop
+    fi
+
+    # 2. Stop Guard Cluster
+    if [ -f "$GUARD_DIR/scripts/launch_replicas.sh" ]; then
+        echo "[2/2] Stopping Guard Cluster..."
+        "$GUARD_DIR/scripts/launch_replicas.sh" --stop
+    fi
+
+    echo "(Redis is a shared system service and is left running.)"
+    echo "=================================================================="
+    echo "       All Services Stopped.                                      "
+    echo "=================================================================="
+}
+
+status_all() {
+    echo ""
+    echo "=== Service Status Overview ==="
+    echo "--- Listening Network Ports ---"
+    ss -tlpn | grep -E '6379|50050|50051|50052|50053|8090|8080|8000' || echo "No standard service ports active."
+    
+    echo ""
+    echo "--- GPU VRAM Utilization ---"
+    nvidia-smi --query-gpu=utilization.gpu,memory.used,memory.total --format=csv,noheader || true
+    echo ""
+}
+
+case "$1" in
+    --start)
+        start_all "$2"
+        ;;
+    --stop)
+        stop_all
+        ;;
+    --restart)
+        stop_all
+        sleep 2
+        start_all "$2"
+        ;;
+    --status)
+        status_all
+        ;;
+    *)
+        echo "Usage: $0 {--start [PORT]|--stop|--restart [PORT]|--status}"
+        echo "  Examples:"
+        echo "    $0 --start          # Starts Guard cluster, then Main backend"
+        echo "    $0 --start 8080     # Starts Guard cluster, then Main backend on port 8080"
+        echo "    $0 --stop           # Stops all services cleanly"
+        echo "    $0 --status         # Shows status of all ports and GPU VRAM"
+        exit 1
+        ;;
+esac

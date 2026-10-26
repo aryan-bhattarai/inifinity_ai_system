@@ -1,0 +1,278 @@
+[
+  {
+    "vus": 1,
+    "duration": "20s",
+    "label": "Baseline Single-VU",
+    "total_requests": 68,
+    "throughput_rps": 3.39,
+    "success_rate_pct": 100,
+    "error_count": 0,
+    "threat_blocked_rate_pct": 11.76,
+    "grpc_req_duration": {
+      "avg": 191.08,
+      "min": 1.53,
+      "med": 249.24,
+      "p90": 264.79,
+      "p95": 266.21,
+      "p99": 276.16,
+      "max": 290.5
+    },
+    "scan_input_duration": {
+      "avg": 254.1,
+      "min": 230,
+      "med": 252,
+      "p90": 266,
+      "p95": 267.5,
+      "p99": 280,
+      "max": 290
+    },
+    "scan_output_duration": {
+      "avg": 3.29,
+      "min": 3,
+      "med": 3,
+      "p90": 4,
+      "p95": 4,
+      "p99": 4,
+      "max": 4
+    },
+    "health_duration": {
+      "avg": 2.8,
+      "min": 2,
+      "med": 3,
+      "p90": 3,
+      "p95": 3,
+      "p99": 3,
+      "max": 3
+    }
+  },
+  {
+    "vus": 3,
+    "duration": "20s",
+    "label": "Light Concurrency (3 VUs)",
+    "total_requests": 199,
+    "throughput_rps": 9.77,
+    "success_rate_pct": 100,
+    "error_count": 0,
+    "threat_blocked_rate_pct": 14.39,
+    "grpc_req_duration": {
+      "avg": 203.13,
+      "min": 1.88,
+      "med": 279.35,
+      "p90": 334.69,
+      "p95": 352.95,
+      "p99": 377.21,
+      "max": 405.8
+    },
+    "scan_input_duration": {
+      "avg": 305.21,
+      "min": 243,
+      "med": 304.5,
+      "p90": 347.6,
+      "p95": 366.45,
+      "p99": 377.69,
+      "max": 406
+    },
+    "scan_output_duration": {
+      "avg": 2.56,
+      "min": 2,
+      "med": 3,
+      "p90": 3,
+      "p95": 3,
+      "p99": 3,
+      "max": 3
+    },
+    "health_duration": {
+      "avg": 2.5,
+      "min": 2,
+      "med": 2.5,
+      "p90": 3,
+      "p95": 3,
+      "p99": 3,
+      "max": 3
+    }
+  },
+  {
+    "vus": 5,
+    "duration": "20s",
+    "label": "Normal Workload (5 VUs)",
+    "total_requests": 253,
+    "throughput_rps": 12.41,
+    "success_rate_pct": 100,
+    "error_count": 0,
+    "threat_blocked_rate_pct": 16.76,
+    "grpc_req_duration": {
+      "avg": 299.54,
+      "min": 1.91,
+      "med": 374.73,
+      "p90": 498.57,
+      "p95": 533.48,
+      "p99": 617.45,
+      "max": 636.91
+    },
+    "scan_input_duration": {
+      "avg": 428.77,
+      "min": 303,
+      "med": 426,
+      "p90": 519.4,
+      "p95": 543,
+      "p99": 627.36,
+      "max": 637
+    },
+    "scan_output_duration": {
+      "avg": 22.58,
+      "min": 2,
+      "med": 3,
+      "p90": 83.4,
+      "p95": 105.6,
+      "p99": 215.04,
+      "max": 322
+    },
+    "health_duration": {
+      "avg": 16.22,
+      "min": 2,
+      "med": 3,
+      "p90": 55.0,
+      "p95": 90.5,
+      "p99": 96.34,
+      "max": 97
+    }
+  },
+  {
+    "vus": 10,
+    "duration": "25s",
+    "label": "Peak Operational Load (10 VUs)",
+    "total_requests": 315,
+    "throughput_rps": 12.24,
+    "success_rate_pct": 100,
+    "error_count": 0,
+    "threat_blocked_rate_pct": 17.18,
+    "grpc_req_duration": {
+      "avg": 704.94,
+      "min": 23.5,
+      "med": 743.5,
+      "p90": 989.77,
+      "p95": 1039.22,
+      "p99": 1108.63,
+      "max": 1368.77
+    },
+    "scan_input_duration": {
+      "avg": 821.7,
+      "min": 279,
+      "med": 834,
+      "p90": 1004.2,
+      "p95": 1061.7,
+      "p99": 1109.74,
+      "max": 1369
+    },
+    "scan_output_duration": {
+      "avg": 396.69,
+      "min": 121,
+      "med": 412,
+      "p90": 547.7,
+      "p95": 582.45,
+      "p99": 597.4,
+      "max": 608
+    },
+    "health_duration": {
+      "avg": 417.15,
+      "min": 24,
+      "med": 411,
+      "p90": 619.9,
+      "p95": 654.75,
+      "p99": 702.76,
+      "max": 712
+    }
+  },
+  {
+    "vus": 15,
+    "duration": "25s",
+    "label": "High Saturation (15 VUs)",
+    "total_requests": 342,
+    "throughput_rps": 13.01,
+    "success_rate_pct": 100,
+    "error_count": 0,
+    "threat_blocked_rate_pct": 18.61,
+    "grpc_req_duration": {
+      "avg": 1029.01,
+      "min": 2.48,
+      "med": 1073.6,
+      "p90": 1440.35,
+      "p95": 1495.12,
+      "p99": 1594.38,
+      "max": 1733.62
+    },
+    "scan_input_duration": {
+      "avg": 1193.83,
+      "min": 385,
+      "med": 1226,
+      "p90": 1476,
+      "p95": 1517.5,
+      "p99": 1609,
+      "max": 1734
+    },
+    "scan_output_duration": {
+      "avg": 696.09,
+      "min": 3,
+      "med": 723,
+      "p90": 942.4,
+      "p95": 994.6,
+      "p99": 1111.12,
+      "max": 1121
+    },
+    "health_duration": {
+      "avg": 664.82,
+      "min": 3,
+      "med": 664.5,
+      "p90": 990.3,
+      "p95": 1075.5,
+      "p99": 1134.4,
+      "max": 1141
+    }
+  },
+  {
+    "vus": 25,
+    "duration": "30s",
+    "label": "Extreme Stress (25 VUs)",
+    "total_requests": 388,
+    "throughput_rps": 12.11,
+    "success_rate_pct": 100,
+    "error_count": 0,
+    "threat_blocked_rate_pct": 13.07,
+    "grpc_req_duration": {
+      "avg": 1903.45,
+      "min": 399.94,
+      "med": 1940.15,
+      "p90": 2346.22,
+      "p95": 2420.46,
+      "p99": 2587.16,
+      "max": 2657.55
+    },
+    "scan_input_duration": {
+      "avg": 2019.96,
+      "min": 400,
+      "med": 2050,
+      "p90": 2381.4,
+      "p95": 2468.5,
+      "p99": 2592.96,
+      "max": 2658
+    },
+    "scan_output_duration": {
+      "avg": 1608.96,
+      "min": 401,
+      "med": 1608,
+      "p90": 1942.2,
+      "p95": 1974.3,
+      "p99": 2068.41,
+      "max": 2129
+    },
+    "health_duration": {
+      "avg": 1545.19,
+      "min": 402,
+      "med": 1588,
+      "p90": 1909,
+      "p95": 1983,
+      "p99": 2083.6,
+      "max": 2116
+    }
+  }
+]
