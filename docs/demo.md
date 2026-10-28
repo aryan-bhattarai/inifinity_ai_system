@@ -49,3 +49,33 @@ All of it is created by `python -m scripts.provision_demo` (development only, sa
 - The application still connects to the data database as `sa` (`SQL_USER` in `.env`). That login can do
   anything on the server. Replace it with a least-privilege login (SELECT on the views the app reads) before
   any shared or production use.
+
+## Run it on your own laptop (no server needed)
+
+Everything except chat works with only your laptop, Docker and the office network (the SQL Server is
+reachable from your laptop directly).
+
+1. Redis: `docker start redis-local`
+2. API: `run_api.bat` (or `python -m uvicorn app.api.main:app --port 8090`). `APP_ENV=development` in your
+   `.env` keeps the interactive docs on.
+3. Open **http://localhost:8090/docs**. Expand `POST /api/auth/login`, Try it out with
+   `{"client_id": "demo", "username": "0001", "password": "<demo password>"}`, copy the `access_token` from the
+   answer, click **Authorize** (top right) and paste it. Now try `GET /api/chat/quick-questions`,
+   `POST /api/chat/quick` (`{"question_id": "q1"}`) and `GET /api/conversations`. Use `0001` (all branches)
+   and `0104` (one branch) to see the scope difference. The password is in `docs/demo_accounts.local.md`.
+4. Check everything at once: `python -m scripts.demo_smoke_test`
+5. Stop it: `stop_api.bat`
+
+**Chat questions** go through the LLM Guard, which runs on the GPU server and is not reachable from your
+laptop directly. Two ways:
+
+- **With the real Guard (recommended):** run `connect_guard_only.bat` (an SSH tunnel to the Guard only), set
+  `LLM_GUARD_TARGET=tunneled` in your local `.env`, restart the API, and `/readyz` shows `llm_guard: up`. The
+  guard token in your `.env` must match the one the Guard server expects.
+- **Without the Guard (local demos only):** set `LLM_GUARD_FAIL_OPEN=true` in your local `.env`. Questions are
+  then not security-scanned. Never use this on a server.
+
+**Let colleagues on the office network see your laptop's copy** (a stop-gap while the server's firewall is
+closed): start the API with `run_api.bat` (it listens on all interfaces), allow inbound TCP 8090 in Windows
+Defender Firewall when asked, and send them `http://<your laptop's IP>:8090/docs` (`ipconfig`). It is plain HTTP,
+it works only while your laptop is on, and it should carry demo data only.
