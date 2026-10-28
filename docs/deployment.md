@@ -126,3 +126,26 @@ the Guard to localhost:50050, and gives the server a route to the database on it
 
 `launch_all.sh --start` is idempotent. The Guard's own `launch_replicas.sh` is not (running it twice starts
 duplicate load balancers on port 50050); stop the cluster with `launch_replicas.sh --stop` before starting it.
+
+## Verifying a deployment
+
+1. Open the bridge on your laptop and leave the window open: `connect_gpu_server.bat`.
+2. From your laptop (through the bridge, API at `localhost:8090`):
+
+   ```
+   curl -s localhost:8090/healthz                      # {"status":"ok"}
+   curl -s localhost:8090/readyz                       # all checks "ok", llm_guard "up", chat_available true
+   python -m scripts.demo_smoke_test --base-url http://localhost:8090 --chat --rate-limit
+   ```
+
+   The smoke test logs in as the demo users and checks login, scopes, token rejection, quick questions,
+   history, refresh/replay/logout, health and headers, one real chat answer and the rate limit.
+3. On the server (`ssh aryan.bhattarai@infodevelopers.local@192.168.10.121`):
+
+   ```
+   ~/infinity_ai_main/launch_all.sh --status           # ports and GPU
+   tail -f ~/infinity_ai_main/api.log                  # one line per request, with its X-Request-ID
+   curl -s localhost:8090/readyz
+   ~/infinity_ai_main/launch_main.sh --stop            # stop only the API
+   ~/infinity_ai_main/launch_all.sh --start            # start everything that is not already running
+   ```
