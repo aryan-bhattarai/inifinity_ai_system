@@ -186,7 +186,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     <button class="tab" role="tab" id="t-walk" aria-selected="true" aria-controls="p-walk">1. Sign in and ask</button>
     <button class="tab" role="tab" id="t-atk" aria-selected="false" aria-controls="p-walk">2. Attacks that fail</button>
     <button class="tab" role="tab" id="t-scope" aria-selected="false" aria-controls="p-scope">3. Head office vs branch</button>
-    <button class="tab" role="tab" id="t-renew" aria-selected="false" aria-controls="p-walk">4. Token expires</button>
+    <button class="tab" role="tab" id="t-renew" aria-selected="false" aria-controls="p-walk">4. Refresh token</button>
   </div>
 
   <section id="p-walk" role="tabpanel" style="display:flex;flex-direction:column;gap:14px">
@@ -312,10 +312,10 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     flow: {
       cap: 'Time runs downward. The amber tag marks who holds the token at each step. Click any arrow to jump to it.',
       steps: [
-        { f: 0, t: 1, label: 'POST /v1/auth/login', short: 'Sign in', kind: 'msg', holders: [],
+        { f: 0, t: 1, label: 'POST /api/auth/login', short: 'Sign in', kind: 'msg', holders: [],
           title: 'The manager signs in',
           body: '<p>The login form sends four values. This is the only request where the caller names the client, because the same username can exist at many banks.</p><p>Nothing in this request is trusted yet. It is only a claim that the API still has to check.</p>',
-          code: 'POST /v1/auth/login\n\n{\n  "client_id": "himal-bank",\n  "username": "sita.sharma",\n  "password": "&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;",\n  "branch_id": "HO-001"\n}',
+          code: 'POST /api/auth/login\n\n{\n  "client_id": "himal-bank",\n  "username": "sita.sharma",\n  "password": "&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;",\n  "branch_id": "HO-001"\n}',
           checks: [{ s: 'info', t: 'Sent over HTTPS only. The password is never logged or stored.' }, { s: 'info', t: 'The client is accepted here and nowhere after this.' }],
           tok: 'No token exists yet.' },
         { f: 1, t: 2, label: 'find client and user', short: 'Look up', kind: 'msg', holders: [],
@@ -345,7 +345,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
         { f: 0, t: 1, label: 'chat + Bearer token', short: 'Ask', kind: 'token', holders: [0, 1],
           title: 'She asks a question, with the token in the header',
           body: '<p>The token travels in the <code>Authorization</code> header on every request. The body carries only the business data, which is the question. There is no client id and no branch id in the body, so there is nothing for an attacker to swap.</p>',
-          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">eyJhbGciOiJSUzI1NiJ9...</span>\nContent-Type: application/json\n\n{ "message": "What are our total deposits today?" }',
+          code: 'POST /api/chat/stream\nAuthorization: Bearer <span class="tk">eyJhbGciOiJSUzI1NiJ9...</span>\nContent-Type: application/json\n\n{ "message": "What are our total deposits today?" }',
           checks: [{ s: 'info', t: 'Header, not body: bodies get logged and GET requests have none.' }],
           tok: 'Sent by the app in the Authorization header.' },
         { f: 1, t: 1, label: 'verify the token', short: 'Verify', kind: 'msg', holders: [0, 1],
@@ -382,7 +382,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
         { f: 0, t: 1, label: 'chat, expired token', short: 'Ask', kind: 'msg', holders: [0],
           title: 'The manager asks a question 16 minutes after signing in',
           body: '<p>The app still holds the access token from the login, but it is past its <code>exp</code> time.</p>',
-          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">eyJhbGciOiJIUzI1NiJ9... (expired)</span>',
+          code: 'POST /api/chat/stream\nAuthorization: Bearer <span class="tk">eyJhbGciOiJIUzI1NiJ9... (expired)</span>',
           checks: [{ s: 'info', t: 'Access tokens live 15 minutes (ACCESS_TOKEN_TTL_SECONDS).' }],
           tok: 'The app holds an expired access token and a refresh token.' },
         { f: 1, t: 1, label: 'exp is in the past', short: 'Expired', kind: 'block', holders: [0],
@@ -485,7 +485,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
         { f: 0, t: 1, label: 'chat, claims sunrise-coop', short: 'Request', kind: 'msg', holders: [0],
           title: 'A Himal Bank user names another bank',
           body: '<p>Priya signs in normally and gets a valid Himal Bank token. She then sends a chat request and adds a header, hoping the API will switch banks for her. A body field or URL segment would be the same attempt.</p>',
-          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">(her real himal-bank token)</span>\nX-Client-Id: sunrise-coop\n\n{ "message": "Total deposits today?" }',
+          code: 'POST /api/chat/stream\nAuthorization: Bearer <span class="tk">(her real himal-bank token)</span>\nX-Client-Id: sunrise-coop\n\n{ "message": "Total deposits today?" }',
           checks: [{ s: 'info', t: 'The token is genuine. The extra header is the attack.' }],
           tok: 'Held by the app, and sent with the request.' },
         { f: 1, t: 1, label: 'tid in token ≠ header', short: 'Compare', kind: 'block', holders: [0],
@@ -497,7 +497,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
         { f: 1, t: 0, label: '403 Forbidden', short: 'Rejected', kind: 'block', holders: [0],
           title: 'She gets a plain 403 and security gets an alert',
           body: '<p>The response says nothing about the other bank. The attempt is written to the audit log with her real tenant and user, so repeated tries can raise an alarm.</p>',
-          code: '403 Forbidden\n{ "error": "forbidden" }\n\n<span class="dim">audit: tenant=himal-bank user=priya.k\n       attempted=sunrise-coop route=/v1/chat/stream</span>',
+          code: '403 Forbidden\n{ "error": "forbidden" }\n\n<span class="dim">audit: tenant=himal-bank user=priya.k\n       attempted=sunrise-coop route=/api/chat/stream</span>',
           checks: [{ s: 'pass', t: 'No query ran' }, { s: 'pass', t: 'Attempt logged with the true tenant' }],
           tok: 'Unchanged. Still only in the app.' }
       ]
@@ -533,7 +533,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
         { f: 0, t: 1, label: 'valid chat request', short: 'Request', kind: 'msg', holders: [0],
           title: 'This time the user is honest',
           body: '<p>Priya sends a normal request and her token is valid. The problem is on our side. Imagine a developer writes a new query and forgets the tenant filter. This is the case the database must still catch.</p>',
-          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">(valid himal-bank token)</span>',
+          code: 'POST /api/chat/stream\nAuthorization: Bearer <span class="tk">(valid himal-bank token)</span>',
           checks: [{ s: 'pass', t: 'Token valid, tenant = himal-bank' }],
           tok: 'Held by the app.' },
         { f: 1, t: 3, label: 'query, no tenant filter', short: 'Query', kind: 'msg', holders: [0],
@@ -555,9 +555,153 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
           checks: [{ s: 'pass', t: 'Layer 1: signature' }, { s: 'pass', t: 'Layer 2: tenant from token only' }, { s: 'pass', t: 'Layer 3: database policy' }],
           tok: 'Held by the app.' }
       ]
-    }
+    },
+
+    rfout: {
+      actors: RENEW_ACTORS,
+      cap: 'Signing out ends the login session. The refresh token, and any newer one from the same login, stops working.',
+      steps: [
+        { f: 0, t: 1, label: 'POST /logout + refresh token', short: 'Sign out', kind: 'token', holders: [0, 1],
+          title: 'The user presses Sign out',
+          body: '<p>The app sends the refresh token it holds. No password and no <code>Authorization</code> header is needed: the refresh token itself says which session to end.</p>',
+          code: 'POST /api/auth/logout\nContent-Type: application/json\n\n{ "refresh_token": "<span class="tk">mWc0Qm1k...</span>" }',
+          checks: [{ s: 'info', t: 'The app should also delete both tokens from its own memory.' }],
+          tok: 'Sent in the request body.' },
+        { f: 1, t: 2, label: 'revoke the session', short: 'Revoke', kind: 'msg', holders: [0],
+          title: 'The API ends the whole login session',
+          body: '<p>The token is looked up by its hash and deleted, and its session family is marked revoked for as long as a session can last. Every refresh token of this login, including newer ones from earlier renewals, is now treated as unknown.</p>',
+          code: 'GETDEL auth:refresh:<sha256 of token>\nSET auth:refresh_revoked:9f2c... = 1  EX 43200',
+          checks: [{ s: 'pass', t: 'This login can no longer be renewed' }],
+          tok: 'The store keeps only a revocation marker.' },
+        { f: 1, t: 0, label: '204 No Content', short: '204', kind: 'msg', holders: [0],
+          title: 'The answer is 204',
+          body: '<p>The API answers 204 even when the token was unknown (503 only if Redis is down), so logout cannot be used to find out which tokens exist. A token that was already used still ends its session.</p>',
+          code: '204 No Content',
+          checks: [{ s: 'info', t: 'An access token already issued still works until it expires (up to 15 minutes), because access tokens are checked without asking Redis.' }],
+          tok: 'The app holds nothing usable once it clears its memory.' },
+        { f: 0, t: 1, label: 'POST /refresh, after sign-out', short: 'Try again', kind: 'msg', holders: [0],
+          title: 'Using the old refresh token afterwards fails',
+          body: '<p>If the old token is sent again, for example by a copy kept somewhere, the family is revoked, so it is refused.</p>',
+          code: 'POST /api/auth/refresh\n{ "refresh_token": "<span class="tk">mWc0Qm1k...</span>" }',
+          checks: [{ s: 'info', t: 'A copy of the token is useless after sign-out.' }],
+          tok: 'A revoked refresh token is presented.' },
+        { f: 1, t: 0, label: '401 Unauthorized', short: '401', kind: 'block', holders: [0],
+          title: 'Refused',
+          body: '<p>Only the password can start a new session.</p>',
+          code: '401 Unauthorized\n{ "detail": "Session expired" }',
+          checks: [{ s: 'pass', t: 'Sign-out is final' }],
+          tok: 'Nothing usable remains.' }
+      ]
+    },
+
+    rflimits: {
+      actors: RENEW_ACTORS,
+      cap: 'A refresh token lasts 1 hour from its last renewal, and a login lasts at most 12 hours in total, however active the user is.',
+      steps: [
+        { f: 0, t: 1, label: 'POST /refresh after 70 minutes', short: 'Idle', kind: 'msg', holders: [0],
+          title: 'The user comes back after 70 minutes away',
+          body: '<p>Each refresh token lives for 1 hour (<code>REFRESH_TOKEN_TTL_SECONDS</code>). The app was closed longer than that, so the token has expired.</p>',
+          code: 'POST /api/auth/refresh\n{ "refresh_token": "<span class="tk">mWc0Qm1k...</span>" }',
+          checks: [{ s: 'info', t: 'The hour restarts at every renewal, so a user who keeps working is not affected.' }],
+          tok: 'The app holds a refresh token that is 70 minutes old.' },
+        { f: 1, t: 2, label: 'look up sha256(token)', short: 'Look up', kind: 'block', holders: [0],
+          title: 'Redis has already forgotten it',
+          body: '<p>The entry expired on its own, so there is nothing to find, and nothing marks the token as used.</p>',
+          code: 'GET auth:refresh:<hash>       ->  (nil)\nGET auth:refresh_used:<hash>  ->  (nil)',
+          checks: [{ s: 'fail', t: 'No live token with this hash' }],
+          tok: 'Not found.' },
+        { f: 1, t: 0, label: '401 Unauthorized', short: '401', kind: 'block', holders: [0],
+          title: 'The user signs in again',
+          body: '<p>A plain 401, so the app shows the login form. It is not treated as theft because the token was never used twice.</p>',
+          code: '401 Unauthorized\n{ "detail": "Session expired" }',
+          checks: [{ s: 'info', t: 'A longer break than one hour means signing in again.' }],
+          tok: 'Nothing usable remains.' },
+        { f: 0, t: 1, label: 'POST /refresh, 11 h 40 min after login', short: 'Late', kind: 'msg', holders: [0],
+          title: 'A user who never stops working nears 12 hours',
+          body: '<p>Every renewal keeps the original login time. The API compares it with <code>REFRESH_SESSION_MAX_SECONDS</code> (12 hours). Near the end, new refresh tokens get a shorter life so that none can outlast the session.</p>',
+          code: 'session_started_at + 43200 - now = 1200 s left\nnew refresh token expires_in = min(3600, 1200) = 1200',
+          checks: [{ s: 'pass', t: 'Renewal still allowed' }, { s: 'info', t: 'The response shows the shorter refresh_expires_in.' }],
+          tok: 'The new refresh token will die at the 12 hour mark.' },
+        { f: 1, t: 0, label: '401 at 12 hours', short: '12 h', kind: 'block', holders: [0],
+          title: 'The login ends even though the token is genuine',
+          body: '<p>Once 12 hours have passed since the password was typed, renewal is refused, even if the token is still in Redis. A stolen session cannot be kept alive forever, and the user types the password at least once per working day.</p>',
+          code: 'now - session_started_at >= 43200\n->  401 Unauthorized  { "detail": "Session expired" }',
+          checks: [{ s: 'pass', t: 'Absolute limit enforced' }],
+          tok: 'Nothing usable remains.' }
+      ]
+    },
+
+    rfrights: {
+      actors: RENEW_ACTORS,
+      cap: 'Rights are read again at every renewal, so removing a user or a branch takes effect within one access-token lifetime (15 minutes).',
+      steps: [
+        { f: 3, t: 3, label: 'administrator changes rights', short: 'Change', kind: 'msg', holders: [0],
+          title: 'An administrator deactivates the user',
+          body: '<p>The change is made in the control database, for example with <code>manage_users.sql</code>. Tokens already issued know nothing about it: they carry the old facts until they expire.</p>',
+          code: 'UPDATE control.app_user SET is_active = 0\nWHERE client_id = @client AND username = @user;',
+          checks: [{ s: 'info', t: 'Removing one branch right (DELETE FROM control.user_branch_right) works the same way.' }],
+          tok: 'The app still holds a valid access token and a refresh token.' },
+        { f: 0, t: 1, label: 'POST /refresh', short: 'Refresh', kind: 'token', holders: [0, 1],
+          title: 'The access token expires and the app renews',
+          body: '<p>The refresh token goes in the request body, as usual.</p>',
+          code: 'POST /api/auth/refresh\n{ "refresh_token": "<span class="tk">mWc0Qm1k...</span>" }',
+          checks: [{ s: 'info', t: 'The user may keep working with the old access token for up to 15 minutes.' }],
+          tok: 'Sent in the request body.' },
+        { f: 1, t: 2, label: 'look up sha256(token)', short: 'Look up', kind: 'msg', holders: [0],
+          title: 'The session is found',
+          body: '<p>The token itself is genuine and young enough, so the first checks pass.</p>',
+          code: 'GET auth:refresh:<hash>  ->  { client_id, username, requested_branch, session_started_at }',
+          checks: [{ s: 'pass', t: 'Token exists and was not revoked' }],
+          tok: 'Unchanged.' },
+        { f: 1, t: 3, label: 'is this user still allowed?', short: 'Re-check', kind: 'msg', holders: [0],
+          title: 'The control database says no',
+          body: '<p>The API re-reads the client, the user and the branch rights.</p>',
+          code: 'SELECT ... FROM control.app_user WHERE client_id = @client AND username = @user;\n->  is_active = 0',
+          checks: [{ s: 'fail', t: 'User is inactive' }],
+          tok: 'Unchanged. The refresh token has not been used up.' },
+        { f: 1, t: 0, label: '401 Unauthorized', short: '401', kind: 'block', holders: [0],
+          title: 'Renewal refused',
+          body: '<p>An inactive client, an inactive user, a removed branch right, or a branch that is no longer valid all give the same 401, and no new access token is made. If the control database cannot be reached the answer is 503 instead, and the token is kept so the app can try again.</p>',
+          code: '401 Unauthorized\n{ "detail": "Session expired" }',
+          checks: [{ s: 'pass', t: 'No new access token' }, { s: 'info', t: 'A login narrowed to one branch can never widen, and a branch that was removed is refused.' }],
+          tok: 'Nothing usable remains once the old access token expires.' }
+      ]
+    },
+
+    rfrace: {
+      actors: RENEW_ACTORS,
+      cap: 'Two renewals with the same refresh token, for example from two browser tabs, look like theft, and the login is ended.',
+      steps: [
+        { f: 0, t: 1, label: 'two POST /refresh at once', short: 'Two tabs', kind: 'msg', holders: [0],
+          title: 'Two tabs renew at the same moment',
+          body: '<p>Both tabs hold the same refresh token, and both noticed that the access token expired. They send it within milliseconds of each other.</p>',
+          code: 'tab 1: POST /api/auth/refresh { "refresh_token": "A" }\ntab 2: POST /api/auth/refresh { "refresh_token": "A" }',
+          checks: [{ s: 'info', t: 'Nothing is wrong with either tab. This is a normal browser situation.' }],
+          tok: 'Both tabs send token A.' },
+        { f: 1, t: 2, label: 'use up A, store B', short: 'First wins', kind: 'token', holders: [0],
+          title: 'The first request wins',
+          body: '<p>Deleting the entry is atomic, so only one request can succeed. The winner gets a new pair, with refresh token B.</p>',
+          code: 'tab 1: GETDEL auth:refresh:<A>  ->  session\n       SET auth:refresh_used:<A> = family\n       SET auth:refresh:<B> = session',
+          checks: [{ s: 'pass', t: 'Exactly one request can use A' }],
+          tok: 'Tab 1 receives B.' },
+        { f: 1, t: 2, label: 'A was already used', short: 'Second', kind: 'block', holders: [0],
+          title: 'The second request meets a used token',
+          body: '<p>To the API this looks exactly like a stolen copy being replayed. It cannot tell the two apart, so it revokes the whole session, including B.</p>',
+          code: 'tab 2: GETDEL auth:refresh:<A>  ->  (nil)\n       GET auth:refresh_used:<A>  ->  family 9f2c...\n       SET auth:refresh_revoked:9f2c... = 1',
+          checks: [{ s: 'fail', t: 'Token A was already used' }, { s: 'fail', t: 'Token B is revoked with it' }],
+          tok: 'Every refresh token of this login is dead.' },
+        { f: 1, t: 0, label: '401 Unauthorized', short: 'Signed out', kind: 'block', holders: [0],
+          title: 'Both tabs must sign in again',
+          body: '<p>This is the price of strict theft detection. The fix belongs in the frontend: one renewal at a time, shared by all tabs, and wait for its result before sending anything else.</p>',
+          code: '401 Unauthorized\n{ "detail": "Session expired" }',
+          checks: [{ s: 'info', t: 'Frontend rule: one renewal in flight at a time, and never resend a refresh token that may already have been used.' }],
+          tok: 'Nothing usable remains.' }
+      ]
+    },
   };
   var ATK_LABELS = { atk1: 'Name another bank', atk2: 'Edit the token', atk3: 'Forget the tenant filter', atk4: 'Replay a refresh token' };
+  var RF_LABELS = { renew: 'Renew (normal)', rfout: 'Sign out', rflimits: 'Idle and 12 h limits', rfrights: 'Rights changed', rfrace: 'Two tabs at once', atk4: 'Replay (theft)' };
+  var segLabels = ATK_LABELS;
 
   /* ---------- walkthrough engine ---------- */
   var mode = 'flow', cur = 0, timer = null;
@@ -690,9 +834,9 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     $('#p-scope').hidden = k !== 'scope';
     var seg = $('#seg');
     if (k === 'walk') { mode = 'flow'; seg.hidden = true; }
-    if (k === 'renew') { mode = 'renew'; seg.hidden = true; }
+    if (k === 'renew') { segLabels = RF_LABELS; mode = RF_LABELS[mode] ? mode : 'renew'; seg.hidden = false; drawSeg(); }
     if (k === 'atk') {
-      mode = mode.indexOf('atk') === 0 ? mode : 'atk1';
+      segLabels = ATK_LABELS; mode = mode.indexOf('atk') === 0 ? mode : 'atk1';
       seg.hidden = false; drawSeg();
     }
     if (walkOn) { cur = 0; render(); }
@@ -700,8 +844,8 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
   Object.keys(tabs).forEach(function (k) { tabs[k].addEventListener('click', function () { selectTab(k); }); });
 
   function drawSeg() {
-    $('#seg').innerHTML = Object.keys(ATK_LABELS).map(function (k) {
-      return '<button data-m="' + k + '" aria-pressed="' + (k === mode) + '">' + esc(ATK_LABELS[k]) + '</button>';
+    $('#seg').innerHTML = Object.keys(segLabels).map(function (k) {
+      return '<button data-m="' + k + '" aria-pressed="' + (k === mode) + '">' + esc(segLabels[k]) + '</button>';
     }).join('');
   }
   $('#seg').addEventListener('click', function (e) {
