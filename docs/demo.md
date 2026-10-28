@@ -79,3 +79,33 @@ laptop directly. Two ways:
 closed): start the API with `run_api.bat` (it listens on all interfaces), allow inbound TCP 8090 in Windows
 Defender Firewall when asked, and send them `http://<your laptop's IP>:8090/docs` (`ipconfig`). It is plain HTTP,
 it works only while your laptop is on, and it should carry demo data only.
+
+## Looking at the databases, and adding users from SQL
+
+**What exists (all inside the one database `INFINITY_120_001` on `192.168.50.62`; no new database was created):**
+
+| What | Where | Content |
+|---|---|---|
+| Control data (who may log in) | schema `control`: `control.client`, `control.app_user`, `control.user_branch_right` | clients, users with password hashes, branch rights |
+| Long-term chat memory | `dbo.conversation_turns` (existing table; a `client_id` column and 2 indexes were added) | every question and answer ever asked, with tokens, cost, models, client and user |
+| Short-term chat memory | Redis (`redis-local`), keys `memory:short_term:*` | the last 2 questions of each conversation, expiring after 24 hours |
+| Sessions and limits | Redis, keys `auth:*` and `rate:*` | refresh tokens (as hashes), login lockouts, rate limits |
+
+The server also holds other per-client databases (`INFINITY_136_001`, `INFINITY_171_001`, ...). The control schema
+lives in `INFINITY_120_001` for now; when more clients are onboarded it should move to a database of its own.
+
+**See it:** in SQL Server Management Studio or Azure Data Studio connect to server `192.168.50.62`
+(tick *Trust server certificate*) with SQL authentication as the administrator login
+(`SQL_ADMIN_USER` / `SQL_ADMIN_PASSWORD` in your local `.env`). The application logins are limited on purpose:
+`infinity_app_reader` sees `conversation_turns` but not `control`, `infinity_control_reader` sees only `control`.
+Expand *Databases > INFINITY_120_001 > Tables*; the control tables show as `control.app_user` and so on. Then open
+`database/control/inspect_control.sql` and run it query by query (read-only). Redis:
+`docker exec redis-local redis-cli --scan --pattern "memory:short_term:*"`.
+
+**Add or change users:** open `database/control/manage_users.sql`. Make a password hash with
+`python -m scripts.hash_password`, edit the block marked EDIT HERE in section A, and run it as the administrator.
+It refuses bad input without changing anything; the new user can log in immediately. Sections B to H (change
+password, deactivate, give or take a branch, head-office right, delete, add a client) are single statements you
+uncomment one at a time. The command-line alternative needs no hash: `python -m scripts.manage_control_db add-user`.
+To copy newly created users from the core system into the control tables, run `python -m scripts.provision_demo`
+again (it only adds users that are missing and never changes existing passwords).
