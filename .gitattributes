@@ -1,0 +1,5 @@
+# Keep text files with Unix line endings in the repository AND in exports (git archive, checkouts),
+# whatever the developer's core.autocrlf is. Shell scripts break with CRLF on Linux servers.
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
