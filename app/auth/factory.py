@@ -66,7 +66,9 @@ def create_control_engine(settings: Settings) -> Engine | None:
     auth = f"UID={settings.CONTROL_SQL_USER};PWD={settings.CONTROL_SQL_PASSWORD}"
     server = settings.CONTROL_SQL_SERVER or settings.SQL_SERVER
     url = build_connection_url(server, settings.CONTROL_SQL_DB, settings.SQL_DRIVER, auth)
-    return create_engine(url, pool_pre_ping=True)
+    return create_engine(
+        url, pool_pre_ping=True, connect_args={"timeout": settings.DB_CONNECT_TIMEOUT_SECONDS}
+    )
 
 
 def create_user_directory(settings: Settings) -> UserDirectory:

@@ -92,7 +92,10 @@ start_all() {
     echo ""
     echo "[Step 3/3] Launching Main Backend Project..."
     if [ -f "$MAIN_DIR/launch_main.sh" ]; then
-        "$MAIN_DIR/launch_main.sh" --start "$custom_port"
+        if ! "$MAIN_DIR/launch_main.sh" --start "$custom_port"; then
+            echo "[ERROR] The backend did not start. See the messages above and $MAIN_DIR/api.log"
+            exit 1
+        fi
     else
         echo "[ERROR] Main launcher not found at: $MAIN_DIR/launch_main.sh"
         exit 1

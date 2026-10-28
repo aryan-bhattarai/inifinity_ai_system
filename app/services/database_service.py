@@ -72,7 +72,11 @@ class DatabaseService:
             )
 
             try:
-                _engine = create_engine(connection_url, pool_pre_ping=True)
+                _engine = create_engine(
+                    connection_url,
+                    pool_pre_ping=True,
+                    connect_args={"timeout": settings.DB_CONNECT_TIMEOUT_SECONDS},
+                )
                 logger.info(
                     f"DatabaseService initialized successfully against {settings.SQL_SERVER}/{settings.SQL_DB}"
                 )

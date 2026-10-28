@@ -195,6 +195,9 @@ class Settings(BaseSettings):
     SQL_SERVER: str = ""
     SQL_DB: str = "INFINITY_120_001"
     SQL_DRIVER: str = "ODBC Driver 18 for SQL Server"
+    # Seconds to wait for a database login before giving up. Short, so a missing tunnel or a
+    # down server fails requests (and /readyz) in seconds instead of tying workers up for 15+.
+    DB_CONNECT_TIMEOUT_SECONDS: int = 5
 
     # Placeholders for explicit credentials (if None, Windows Auth is used)
     SQL_USER: str | None = None

@@ -35,8 +35,12 @@ fi
 
 echo "[2/5] stop the currently running API"
 cd "$MAIN" && ./launch_main.sh --stop 2>&1 | sed 's/^/  /'
-sleep 2
-if (echo > /dev/tcp/127.0.0.1/8090) >/dev/null 2>&1; then echo "  [WARNING] port 8090 still in use"; else echo "  port 8090 is free"; fi
+# An older launch_main.sh does not wait for the old API to exit: wait for the port here as well.
+for _ in $(seq 1 40); do
+  (echo > /dev/tcp/127.0.0.1/8090) >/dev/null 2>&1 || break
+  sleep 1
+done
+if (echo > /dev/tcp/127.0.0.1/8090) >/dev/null 2>&1; then echo "  [ERROR] port 8090 is still in use"; exit 1; else echo "  port 8090 is free"; fi
 
 echo "[3/5] replace the code (keeps .env, .venv, certificates, logs)"
 cd "$MAIN" && rm -rf app scripts tests database docs proto

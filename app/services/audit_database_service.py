@@ -44,7 +44,9 @@ def create_audit_engine(settings: Settings) -> Engine:
 
     auth = f"UID={settings.SQL_AUDIT_USER};PWD={settings.SQL_AUDIT_PASSWORD}"
     url = build_connection_url(settings.SQL_SERVER, settings.SQL_DB, settings.SQL_DRIVER, auth)
-    engine = create_engine(url, pool_pre_ping=True)
+    engine = create_engine(
+        url, pool_pre_ping=True, connect_args={"timeout": settings.DB_CONNECT_TIMEOUT_SECONDS}
+    )
     logger.info(
         "Audit engine initialized",
         metadata={"server": settings.SQL_SERVER, "database": settings.SQL_DB},

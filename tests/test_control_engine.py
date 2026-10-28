@@ -81,6 +81,21 @@ class ControlEngineTests(unittest.TestCase):
         )
         self.assertIn("SERVER=10.9.9.9;", odbc)
 
+    def test_a_missing_database_fails_fast(self) -> None:
+        """The login timeout is short and configurable, so a missing tunnel does not stall workers."""
+        settings = make_settings(
+            CONTROL_SQL_DB="ctl",
+            CONTROL_SQL_USER="reader",
+            CONTROL_SQL_PASSWORD="pw",
+            DB_CONNECT_TIMEOUT_SECONDS=3,
+        )
+        with patch.object(factory, "create_engine") as create:
+            factory.create_control_engine(settings)
+        self.assertEqual(create.call_args.kwargs["connect_args"], {"timeout": 3})
+        self.assertEqual(
+            Settings(_env_file=None, LANGCHAIN_PROJECT="t").DB_CONNECT_TIMEOUT_SECONDS, 5
+        )
+
     def test_the_data_login_is_never_used(self) -> None:
         odbc = odbc_string_of(
             make_settings(
