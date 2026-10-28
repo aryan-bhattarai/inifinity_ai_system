@@ -10,6 +10,11 @@
 GUARD_DIR="$HOME/infinity_ai_guard"
 MAIN_DIR="$HOME/infinity_ai_main"
 
+port_open() {
+    # port_open PORT: true if something accepts TCP connections on 127.0.0.1:PORT (no nc needed)
+    (echo > "/dev/tcp/127.0.0.1/$1") >/dev/null 2>&1
+}
+
 redis_url() {
     grep -E '^[[:space:]]*REDIS_URL=' "$MAIN_DIR/.env" | tail -n 1 | cut -d '=' -f2- | tr -d ' "\r'
 }
@@ -56,7 +61,11 @@ start_all() {
     # --- Step 2: Start LLM Guard GPU Cluster ---
     echo ""
     echo "[Step 2/3] Launching 3-Replica LLM Guard Cluster (RTX 2080)..."
-    if [ -f "$GUARD_DIR/scripts/launch_replicas.sh" ]; then
+    # launch_replicas.sh does not check for running replicas: starting twice creates duplicates.
+    if port_open 50050; then
+        echo "  [OK] Guard cluster already answering on port 50050; leaving it untouched."
+        echo "       (to restart it: $GUARD_DIR/scripts/launch_replicas.sh --stop, then run this again)"
+    elif [ -f "$GUARD_DIR/scripts/launch_replicas.sh" ]; then
         "$GUARD_DIR/scripts/launch_replicas.sh" --gpu
     else
         echo "[ERROR] Guard launcher not found at: $GUARD_DIR/scripts/launch_replicas.sh"
@@ -67,7 +76,7 @@ start_all() {
     echo "Waiting for Load Balancer (Port 50050) to initialize..."
     local attempts=0
     local max_attempts=15
-    while ! nc -z 127.0.0.1 50050 2>/dev/null; do
+    while ! port_open 50050; do
         sleep 1
         attempts=$((attempts + 1))
         if [ "$attempts" -ge "$max_attempts" ]; then
@@ -75,7 +84,7 @@ start_all() {
             break
         fi
     done
-    if nc -z 127.0.0.1 50050 2>/dev/null; then
+    if port_open 50050; then
         echo "  [OK] Guard Cluster active on port 50050."
     fi
 
