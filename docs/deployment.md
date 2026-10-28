@@ -103,3 +103,26 @@ rights, conversation rows per client, and what each application login may do).
 - **Backups, high availability and Redis persistence** are infrastructure and are not configured here.
 - **The refresh-token store** and rate limiter need Redis. If Redis is down, login and renewal return 503.
 - **The Streamlit demo** reads core-banking user tables and does not work with the least-privilege login.
+
+## Deploying to the GPU server
+
+From your laptop, in the project root, with everything committed:
+
+```
+scripts/deploy_to_gpu_server.sh
+```
+
+It exports the committed code (`git archive`), uploads it, verifies the checksum, backs up the current
+deployment (`~/infinity_ai_main_backup_<time>.tgz` and `.env.bak_<time>`), stops the API, replaces the code,
+checks that every file compiles with the server's Python, and starts the stack with `launch_all.sh --start`.
+Redis and the Guard cluster are never restarted by it. `.env`, `.venv`, certificates and logs are kept.
+To undo a deployment: `tar xzf ~/infinity_ai_main_backup_<time>.tgz -C ~`, restore `.env.bak_<time>` if the
+settings changed, then `~/infinity_ai_main/launch_all.sh --start`.
+
+The server cannot reach SQL Server (or GitLab) by itself. The database is reached through the bridge your
+laptop opens: run `connect_gpu_server.bat` and keep it open (it forwards the API to http://localhost:8090,
+the Guard to localhost:50050, and gives the server a route to the database on its port 1433). Without it
+`/readyz` says `control_db` and `data_db` are `unavailable` and login answers 503.
+
+`launch_all.sh --start` is idempotent. The Guard's own `launch_replicas.sh` is not (running it twice starts
+duplicate load balancers on port 50050); stop the cluster with `launch_replicas.sh --stop` before starting it.
