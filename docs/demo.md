@@ -109,3 +109,17 @@ password, deactivate, give or take a branch, head-office right, delete, add a cl
 uncomment one at a time. The command-line alternative needs no hash: `python -m scripts.manage_control_db add-user`.
 To copy newly created users from the core system into the control tables, run `python -m scripts.provision_demo`
 again (it only adds users that are missing and never changes existing passwords).
+
+## The Streamlit demo page
+
+`run_streamlit.bat` opens http://localhost:8501. It is a small frontend that talks to the API like any real client
+(it no longer touches the database itself), so **the API must be running first** (`run_api.bat`).
+
+1. Sign in on the left: client id `demo`, a username such as `0001`, the demo password (`data/START_HERE.local.md`).
+2. Click one of the ready-made questions, or type a question in the chat box. Your previous chats are listed on the left.
+3. A line at the top says whether the LLM Guard is reachable. If it is not, **every chat question is refused** with
+   "I cannot process this request due to enterprise security guidelines". That is the Guard being unreachable (the system
+   refuses rather than skip the safety scan), not a judgement about your question. Fix: `connect_guard_only.bat` and
+   `LLM_GUARD_TARGET=tunneled`, then restart the API (see above). Ready-made questions and history work without the Guard.
+
+To point the page at another API: set `INFINITY_API_URL` (default `http://localhost:8090`).

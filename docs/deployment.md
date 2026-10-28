@@ -102,7 +102,7 @@ rights, conversation rows per client, and what each application login may do).
 - **Monitoring**: logs are structured text on disk; there are no metrics, alerts or tracing export.
 - **Backups, high availability and Redis persistence** are infrastructure and are not configured here.
 - **The refresh-token store** and rate limiter need Redis. If Redis is down, login and renewal return 503.
-- **The Streamlit demo** reads core-banking user tables and does not work with the least-privilege login.
+- **The Streamlit demo** is now an API client (sign in with a demo user); it needs the API running. See docs/demo.md.
 
 ## Deploying to the GPU server
 
