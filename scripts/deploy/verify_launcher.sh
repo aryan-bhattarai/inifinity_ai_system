@@ -66,6 +66,8 @@ echo normal > "$T/mode"
 check "start succeeds"                          run --start
 check "the API answers"                          curl -fsS "http://127.0.0.1:$PORT/healthz"
 check "the process is alive"                     pid_alive
+check "status says running (exit code 0)"        run --status
+check "status prints the PID"                    bash -c "(cd '$T' && ./launch_main.sh --status) | grep -q 'running (PID'"
 check "it is its own session leader (setsid)"    bash -c "[ \"\$(ps -o sid= -p $(cat "$T/.main_pids") | tr -d ' ')\" = \"$(cat "$T/.main_pids")\" ]"
 check "it has no controlling terminal"           bash -c "[ \"\$(ps -o tty= -p $(cat "$T/.main_pids") | tr -d ' ')\" = '?' ]"
 echo "2. starting twice"
@@ -75,6 +77,8 @@ echo "3. stop"
 check "stop succeeds"                            run --stop
 check "the port is free right after stop"        port_closed
 check "no stale pid file is left"                bash -c "[ ! -f '$T/.main_pids' ]"
+check "status now says stopped"                  bash -c "(cd '$T' && ./launch_main.sh --status) | grep -q 'API: stopped'"
+check "status exit code is 3 (stopped)"          bash -c "(cd '$T' && ./launch_main.sh --status); [ \$? -eq 3 ]"
 
 echo "4. busy port"
 python3 -m http.server "$PORT" --bind 127.0.0.1 >/dev/null 2>&1 & BUSY_PID=$!

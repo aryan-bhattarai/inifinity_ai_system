@@ -113,29 +113,55 @@ stop_all() {
     echo "       Stopping Infinity AI System                                "
     echo "=================================================================="
     
+    local failed=0
+
     # 1. Stop Main Backend first
     if [ -f "$MAIN_DIR/launch_main.sh" ]; then
         echo "[1/2] Stopping Main Backend..."
-        "$MAIN_DIR/launch_main.sh" --stop
+        "$MAIN_DIR/launch_main.sh" --stop || failed=1
     fi
 
-    # 2. Stop Guard Cluster
+    # 2. Stop Guard Cluster (every guard process of its folder, tracked or not)
     if [ -f "$GUARD_DIR/scripts/launch_replicas.sh" ]; then
         echo "[2/2] Stopping Guard Cluster..."
-        "$GUARD_DIR/scripts/launch_replicas.sh" --stop
+        "$GUARD_DIR/scripts/launch_replicas.sh" --stop || failed=1
     fi
 
-    echo "(Redis is a shared system service and is left running.)"
+    echo "(Redis is a shared system service and is left running on purpose.)"
     echo "=================================================================="
-    echo "       All Services Stopped.                                      "
+    if [ "$failed" -eq 0 ]; then
+        echo "       Backend and Guard Cluster Stopped.                         "
+    else
+        echo "       STOP INCOMPLETE - see the messages above.                  "
+    fi
     echo "=================================================================="
+    status_all
+    return "$failed"
 }
 
 status_all() {
     echo ""
     echo "=== Service Status Overview ==="
-    echo "--- Listening Network Ports ---"
-    ss -tlpn | grep -E '6379|50050|50051|50052|50053|8090|8080|8000' || echo "No standard service ports active."
+    if redis_alive; then
+        echo "Redis (system service): running  [shared and password-protected; --stop leaves it running on purpose]"
+    else
+        echo "Redis (system service): NOT running"
+    fi
+    echo ""
+    if [ -x "$GUARD_DIR/scripts/launch_replicas.sh" ]; then
+        "$GUARD_DIR/scripts/launch_replicas.sh" --status || true
+    else
+        echo "Guard cluster: launcher not found at $GUARD_DIR/scripts/launch_replicas.sh"
+    fi
+    echo ""
+    if [ -f "$MAIN_DIR/launch_main.sh" ]; then
+        "$MAIN_DIR/launch_main.sh" --status || true
+    fi
+    echo ""
+    if [ "${1:-}" = "--ports" ]; then
+        echo "--- Listening Network Ports ---"
+        ss -tlpn | grep -E '6379|50050|50051|50052|50053|8090|8080|8000' || echo "No standard service ports active."
+    fi
     
     echo ""
     echo "--- GPU VRAM Utilization ---"
@@ -151,15 +177,15 @@ case "$1" in
         stop_all
         ;;
     --restart)
-        stop_all
+        stop_all || { echo "[ERROR] Not restarting: the stop was incomplete."; exit 1; }
         sleep 2
         start_all "$2"
         ;;
     --status)
-        status_all
+        status_all "$2"
         ;;
     *)
-        echo "Usage: $0 {--start [PORT]|--stop|--restart [PORT]|--status}"
+        echo "Usage: $0 {--start [PORT]|--stop|--restart [PORT]|--status [--ports]}"
         echo "  Examples:"
         echo "    $0 --start          # Starts Guard cluster, then Main backend"
         echo "    $0 --start 8080     # Starts Guard cluster, then Main backend on port 8080"

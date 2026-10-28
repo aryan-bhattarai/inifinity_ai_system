@@ -4,7 +4,7 @@
 #
 #   ./launch_main.sh --start [PORT]   start in the background (port: argument, $PORT, API_PORT in .env, 8090)
 #   ./launch_main.sh --stop           stop it and WAIT until it has really exited
-#   ./launch_main.sh --status
+#   ./launch_main.sh --status         one line: running (PID, port) or stopped (exit code 0 / 3)
 #
 # Behaviour that matters:
 #   - The API runs in its own session (setsid + nohup): closing your SSH session, a terminal or
@@ -181,11 +181,20 @@ stop_services() {
 }
 
 status_services() {
-    echo "=== Infinity AI Backend Status ==="
-    if [ -f "$PORT_FILE" ]; then
-        echo "Configured Port: $(cat "$PORT_FILE")"
+    # One line: "API: running (...)" / "API: stopped". Exit code 0 = running, 3 = stopped, 2 = port taken.
+    local pid port
+    pid=$(cat "$PID_FILE" 2>/dev/null)
+    port=$(cat "$PORT_FILE" 2>/dev/null || get_configured_port "")
+    if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
+        echo "API: running (PID $pid, port $port, $(ps -o pid= -g "$pid" | wc -l) processes)"
+        return 0
     fi
-    ps -ef | grep -E 'uvicorn app.api.main' | grep -v grep || echo "No backend service currently running."
+    if port_in_use "$port"; then
+        echo "API: stopped, but something else is listening on port $port"
+        return 2
+    fi
+    echo "API: stopped"
+    return 3
 }
 
 case "$1" in

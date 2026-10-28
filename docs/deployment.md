@@ -149,3 +149,50 @@ duplicate load balancers on port 50050); stop the cluster with `launch_replicas.
    ~/infinity_ai_main/launch_main.sh --stop            # stop only the API
    ~/infinity_ai_main/launch_all.sh --start            # start everything that is not already running
    ```
+
+## What `--stop` and `--status` do
+
+`~/infinity_ai_main/launch_all.sh` controls the whole stack:
+
+| Command | Result |
+|---|---|
+| `--start` | starts what is not running: Redis (checked), the Guard cluster, the API. Safe to run any time. |
+| `--stop` | stops the API, then the Guard cluster (every guard process of its folder, tracked or not), then prints the status. |
+| `--restart` | `--stop`, then `--start`; it does not start if the stop was incomplete. |
+| `--status` | one summary: Redis, Guard cluster (load balancer + each replica, flags duplicates), API. `--status --ports` adds the raw listening ports. |
+
+After `--stop` the status shows the API and the Guard as stopped. **Redis still shows as running, on purpose**: it
+is a shared system service that starts at boot, is password-protected, and stopping it needs root (which the
+launcher does not have and should not use). Every other component must show stopped.
+
+The Guard launcher (`~/infinity_ai_guard/scripts/launch_replicas.sh`, source in `scripts/launch_replicas.sh`)
+used to track only the PIDs in its files; a second start overwrote them, so `--stop` missed the real replicas
+and left several load balancers on port 50050. It now finds its processes by what they are (only those of
+its own folder), refuses to start twice, waits for the replicas to be ready, and `--stop` kills everything and
+checks the ports. The deploy script installs it and keeps the previous one as `launch_replicas.sh.bak_<time>`.
+Self-tests: `scripts/deploy/verify_launcher.sh` and `scripts/deploy/verify_guard_launcher.sh` (they use fakes on
+throwaway ports and cannot touch the real services).
+
+## Seeing the API docs from another laptop
+
+In production the interactive `/docs` page is **off** (and the production start-up check forbids turning it on):
+it would list every route to anyone who can reach the server. Port 8090 is also not reachable from the office
+network directly, only SSH (port 22) is. So:
+
+- **Read the reference (no server needed):** open `docs/api_reference.html` from the repository in any browser. It
+  is generated from the application code (`python -m scripts.export_openapi`, which also refreshes `openapi.json`),
+  so it always matches the code. Import `openapi.json` into Postman or Insomnia to call the API.
+- **Call the live API from another laptop:** open a tunnel that forwards only the API port, then use curl, Postman
+  or the smoke test against `http://localhost:8090`:
+
+  ```
+  ssh -N -L 8090:localhost:8090 aryan.bhattarai@infodevelopers.local@192.168.10.121
+  python -m scripts.demo_smoke_test --base-url http://localhost:8090
+  ```
+
+  Do **not** add `-R 1433:...` on a second laptop: the database route can be held by one bridge at a time
+  (`connect_gpu_server.bat`), and a second one fails with "remote port forwarding failed".
+- **A live Swagger page, for a demo only:** set `APP_ENV=staging` and `ENABLE_API_DOCS=true` in the server's `.env`
+  and restart. `staging` switches the production safety checks off (wildcard CORS, fail-open guard and similar are
+  then allowed), so use it only with demo data and switch back to `production` afterwards. Then
+  `http://localhost:8090/docs` works through the tunnel.

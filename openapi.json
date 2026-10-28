@@ -5,6 +5,52 @@
     "version": "0.1.0"
   },
   "paths": {
+    "/healthz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Liveness",
+        "description": "Liveness: the process is running and serving requests.",
+        "operationId": "liveness_healthz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "type": "object",
+                  "title": "Response Liveness Healthz Get"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/readyz": {
+      "get": {
+        "tags": [
+          "health"
+        ],
+        "summary": "Readiness",
+        "description": "Readiness: 200 only when Redis, the control database and the data database all respond.",
+        "operationId": "readiness_readyz_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/auth/login": {
       "post": {
         "summary": "Login",
@@ -456,7 +502,8 @@
         "required": [
           "message"
         ],
-        "title": "ChatRequest"
+        "title": "ChatRequest",
+        "description": "Chat message plus an optional conversation id; the client and user never come from here."
       },
       "ConversationListResponse": {
         "properties": {
@@ -484,7 +531,8 @@
         "required": [
           "items"
         ],
-        "title": "ConversationListResponse"
+        "title": "ConversationListResponse",
+        "description": "A page of the caller's conversations with a cursor for the next page."
       },
       "ConversationResponse": {
         "properties": {
@@ -505,7 +553,8 @@
           "conversation_id",
           "turns"
         ],
-        "title": "ConversationResponse"
+        "title": "ConversationResponse",
+        "description": "All turns of one conversation, oldest first."
       },
       "ConversationSummaryResponse": {
         "properties": {
@@ -540,7 +589,8 @@
           "last_activity_at",
           "turn_count"
         ],
-        "title": "ConversationSummaryResponse"
+        "title": "ConversationSummaryResponse",
+        "description": "One row of the conversation list: id, title, activity times and turn count."
       },
       "ConversationTurnResponse": {
         "properties": {
@@ -574,7 +624,8 @@
           "status",
           "created_at"
         ],
-        "title": "ConversationTurnResponse"
+        "title": "ConversationTurnResponse",
+        "description": "One question and answer of a stored conversation."
       },
       "HTTPValidationError": {
         "properties": {
@@ -632,7 +683,8 @@
           "username",
           "password"
         ],
-        "title": "LoginRequest"
+        "title": "LoginRequest",
+        "description": "Login body: client, username, password and an optional branch to narrow the session to."
       },
       "QuickQuestionRequest": {
         "properties": {
@@ -645,7 +697,8 @@
         "required": [
           "question_id"
         ],
-        "title": "QuickQuestionRequest"
+        "title": "QuickQuestionRequest",
+        "description": "Body of a quick-question call: the id of one of the fixed questions."
       },
       "RefreshRequest": {
         "properties": {
@@ -662,7 +715,8 @@
         "required": [
           "refresh_token"
         ],
-        "title": "RefreshRequest"
+        "title": "RefreshRequest",
+        "description": "Body of refresh and logout: the opaque refresh token (wrapped as a secret)."
       },
       "TokenResponse": {
         "properties": {
@@ -723,7 +777,8 @@
           "scope",
           "allowed_branches"
         ],
-        "title": "TokenResponse"
+        "title": "TokenResponse",
+        "description": "Login/refresh answer: access token, new single-use refresh token and the caller's scope."
       },
       "ValidationError": {
         "properties": {
@@ -772,5 +827,11 @@
         "scheme": "bearer"
       }
     }
-  }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8090",
+      "description": "through the SSH bridge"
+    }
+  ]
 }

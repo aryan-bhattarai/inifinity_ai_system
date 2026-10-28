@@ -48,6 +48,13 @@ tar xzf "$REL" -C "$MAIN" || exit 1
 cp scripts/launch_main.sh scripts/launch_all.sh scripts/run_api.sh . && chmod +x launch_main.sh launch_all.sh run_api.sh
 echo "  code files: $(find app -name '*.py' | wc -l) python modules under app/"
 
+GUARD_SCRIPT="$HOME/infinity_ai_guard/scripts/launch_replicas.sh"
+if [ -f "$GUARD_SCRIPT" ] && ! cmp -s scripts/launch_replicas.sh "$GUARD_SCRIPT"; then
+  cp -p "$GUARD_SCRIPT" "$GUARD_SCRIPT.bak_$TS"
+  cp scripts/launch_replicas.sh "$GUARD_SCRIPT" && chmod +x "$GUARD_SCRIPT"
+  echo "  installed the current Guard launcher (previous one saved as launch_replicas.sh.bak_$TS)"
+fi
+
 echo "[4/5] compile check with the server's Python"
 .venv/bin/python --version
 if .venv/bin/python -m compileall -q app scripts tests streamlit_app.py; then echo "  all files compile"; else echo "  [ERROR] compile errors"; exit 1; fi
