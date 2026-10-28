@@ -54,7 +54,6 @@ def build_principal(user: UserRecord, branch_id: str | None) -> Principal:
         client_id=user.client_id,
         user_id=user.user_id,
         full_name=user.full_name,
-        role=user.role,
         scope=scope,
         branches=branches,
     )

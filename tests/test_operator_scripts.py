@@ -58,7 +58,7 @@ def control_engine():
         conn.execute(
             text(
                 "CREATE TABLE control.app_user (client_id TEXT, user_id TEXT, username TEXT,"
-                " full_name TEXT, role TEXT, password_hash TEXT, is_active INTEGER NOT NULL DEFAULT 1,"
+                " full_name TEXT, password_hash TEXT, is_active INTEGER NOT NULL DEFAULT 1,"
                 " all_branches INTEGER NOT NULL DEFAULT 0, created_at TEXT,"
                 " PRIMARY KEY (client_id, user_id), UNIQUE (client_id, username))"
             )
@@ -114,10 +114,10 @@ class ManageControlDbTests(unittest.TestCase):
     def test_add_user_stores_a_verifiable_hash_and_the_branch_rights(self) -> None:
         with self.engine.begin() as conn:
             self.new_user(conn)
-        stored = self.row("SELECT password_hash, all_branches, role FROM control.app_user")
+        stored = self.row("SELECT password_hash, all_branches FROM control.app_user")
         self.assertTrue(ScryptPasswordHasher().verify(GOOD_PASSWORD, stored[0]))
         self.assertNotIn(GOOD_PASSWORD, stored[0])
-        self.assertEqual((stored[1], stored[2]), (0, "BRANCH_MANAGER"))
+        self.assertEqual(stored[1], 0)
         with self.engine.connect() as conn:
             codes = (
                 conn.execute(text("SELECT branch_code FROM control.user_branch_right ORDER BY 1"))
@@ -128,10 +128,8 @@ class ManageControlDbTests(unittest.TestCase):
 
     def test_head_office_user(self) -> None:
         with self.engine.begin() as conn:
-            self.new_user(conn, all_branches=True, branches=(), role="HEAD_OFFICE")
-        self.assertEqual(
-            self.row("SELECT all_branches, role FROM control.app_user")[:], (1, "HEAD_OFFICE")
-        )
+            self.new_user(conn, all_branches=True, branches=())
+        self.assertEqual(self.row("SELECT all_branches FROM control.app_user")[0], 1)
 
     def test_bad_users_are_refused(self) -> None:
         cases = {

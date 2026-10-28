@@ -33,7 +33,7 @@ from app.auth.errors import DirectoryUnavailableError
 _CLIENT_SQL = text("SELECT client_id, is_active FROM control.client WHERE client_id = :client_id")
 _USER_SQL = text(
     """
-    SELECT client_id, user_id, username, full_name, role, password_hash, is_active, all_branches
+    SELECT client_id, user_id, username, full_name, password_hash, is_active, all_branches
     FROM control.app_user
     WHERE client_id = :client_id AND username = :username
     """
@@ -87,7 +87,6 @@ class SqlServerUserDirectory(UserDirectory):
             user_id=str(row.user_id),
             username=str(row.username),
             full_name=str(row.full_name),
-            role=str(row.role),
             password_hash=str(row.password_hash),
             is_active=bool(row.is_active),
             all_branches=bool(row.all_branches),

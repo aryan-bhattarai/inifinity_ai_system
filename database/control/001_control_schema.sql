@@ -29,7 +29,6 @@ BEGIN
         user_id        NVARCHAR(100) NOT NULL,   -- id used in logs, memory and conversation history
         username       NVARCHAR(100) NOT NULL,   -- what the person types at login
         full_name      NVARCHAR(200) NOT NULL,
-        role           VARCHAR(30)   NOT NULL,   -- informational, carried in the token
         password_hash  VARCHAR(255)  NOT NULL,   -- scrypt$N$r$p$salt$key
         is_active      BIT           NOT NULL CONSTRAINT DF_control_user_active DEFAULT 1,
         all_branches   BIT           NOT NULL CONSTRAINT DF_control_user_all DEFAULT 0,  -- e.g. head office

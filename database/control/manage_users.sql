@@ -25,7 +25,6 @@ DECLARE @client_id     VARCHAR(64)   = 'demo';                 -- must already e
 DECLARE @user_id       NVARCHAR(100) = '0300';                 -- the id used in logs and chat history
 DECLARE @username      NVARCHAR(100) = 'new.user';             -- what the person types to log in
 DECLARE @full_name     NVARCHAR(200) = 'New User';
-DECLARE @role          VARCHAR(30)   = 'BRANCH_MANAGER';       -- or HEAD_OFFICE (informational)
 DECLARE @all_branches  BIT           = 0;                      -- 1 = every branch (head office style)
 DECLARE @branches      VARCHAR(200)  = '001,002';              -- comma separated; ignored when @all_branches = 1
 DECLARE @password_hash VARCHAR(255)  = 'PASTE_HASH_HERE';      -- from: python -m scripts.hash_password
@@ -46,8 +45,8 @@ IF @all_branches = 0 AND EXISTS (
     THROW 50005, 'One of the branches does not exist or is inactive (see dbo.DIM_BRANCH).', 1;
 
 BEGIN TRANSACTION;
-    INSERT INTO control.app_user (client_id, user_id, username, full_name, role, password_hash, all_branches)
-    VALUES (@client_id, @user_id, @username, @full_name, @role, @password_hash, @all_branches);
+    INSERT INTO control.app_user (client_id, user_id, username, full_name, password_hash, all_branches)
+    VALUES (@client_id, @user_id, @username, @full_name, @password_hash, @all_branches);
 
     INSERT INTO control.user_branch_right (client_id, user_id, branch_code)
     SELECT DISTINCT @client_id, @user_id, LTRIM(RTRIM(value))
@@ -55,7 +54,7 @@ BEGIN TRANSACTION;
     WHERE LTRIM(RTRIM(value)) <> '' AND @all_branches = 0;
 COMMIT;
 
-SELECT 'user added' AS result, u.client_id, u.user_id, u.username, u.full_name, u.role, u.all_branches,
+SELECT 'user added' AS result, u.client_id, u.user_id, u.username, u.full_name, u.all_branches,
        (SELECT STRING_AGG(r.branch_code, ',') FROM control.user_branch_right r
         WHERE r.client_id = u.client_id AND r.user_id = u.user_id) AS branches
 FROM control.app_user u WHERE u.client_id = @client_id AND u.user_id = @user_id;

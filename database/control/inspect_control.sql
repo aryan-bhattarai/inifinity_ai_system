@@ -19,7 +19,7 @@ FROM control.client AS c
 ORDER BY c.client_id;
 
 -- 3. Users, their scope and branches. all_branches = 1 means "every branch" (head-office style).
-SELECT u.client_id, u.user_id, u.username, u.full_name, u.role, u.is_active, u.all_branches,
+SELECT u.client_id, u.user_id, u.username, u.full_name, u.is_active, u.all_branches,
        LEFT(u.password_hash, 14) + '...' AS password_hash_start,
        (SELECT STRING_AGG(r.branch_code, ',') WITHIN GROUP (ORDER BY r.branch_code)
         FROM control.user_branch_right r

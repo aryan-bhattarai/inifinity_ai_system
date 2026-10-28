@@ -45,7 +45,7 @@ def control_engine():
         conn.execute(
             text(
                 "CREATE TABLE control.app_user (client_id TEXT, user_id TEXT, username TEXT, full_name TEXT, "
-                "role TEXT, password_hash TEXT, is_active INTEGER, all_branches INTEGER)"
+                "password_hash TEXT, is_active INTEGER, all_branches INTEGER)"
             )
         )
         conn.execute(
@@ -57,8 +57,8 @@ def control_engine():
         conn.execute(
             text(
                 "INSERT INTO control.app_user VALUES "
-                "('bank-a', 'A-1', 'ram', 'Ram', 'MANAGER', 'hash-a', 1, 0), "
-                "('bank-b', 'B-1', 'ram', 'Ram B', 'MANAGER', 'hash-b', 1, 1)"
+                "('bank-a', 'A-1', 'ram', 'Ram', 'hash-a', 1, 0), "
+                "('bank-b', 'B-1', 'ram', 'Ram B', 'hash-b', 1, 1)"
             )
         )
         conn.execute(

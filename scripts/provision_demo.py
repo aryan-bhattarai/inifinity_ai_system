@@ -12,8 +12,7 @@ Steps, in order:
        only) with a generated password.
     3. Seed client ``demo`` and one user per active user of the legacy demo (the 46 users the
        Streamlit picker lists): ``username`` is the legacy user id, branch rights are copied, and a
-       user who holds EVERY active branch gets ``all_branches = 1`` and role ``HEAD_OFFICE``
-       (otherwise ``BRANCH_MANAGER``). All demo users share one generated demo password, stored only
+       user who holds EVERY active branch gets ``all_branches = 1``. All demo users share one generated demo password, stored only
        as per-user scrypt hashes.
     4. Fill the empty auth settings in ``.env`` and write the demo credentials to
        ``docs/demo_accounts.local.md`` (git-ignored).
@@ -63,8 +62,6 @@ ACCOUNTS_FILE = ROOT / "docs" / "demo_accounts.local.md"
 DEMO_CLIENT_ID = "demo"
 DEMO_CLIENT_NAME = "Demo Co-operative"
 READER_LOGIN = "infinity_control_reader"
-ROLE_HEAD_OFFICE = "HEAD_OFFICE"
-ROLE_BRANCH_MANAGER = "BRANCH_MANAGER"
 READER_PASSWORD_BYTES = 18
 DEMO_PASSWORD_LENGTH = 10
 PASSWORD_ALPHABET = "".join(c for c in string.ascii_letters + string.digits if c not in "0OlI1")
@@ -138,14 +135,13 @@ def seed(connection: Connection, demo_password: str) -> tuple[int, int, list[dic
         else:
             connection.execute(
                 text(
-                    "INSERT INTO control.app_user (client_id, user_id, username, full_name, role, "
+                    "INSERT INTO control.app_user (client_id, user_id, username, full_name, "
                     "password_hash, all_branches) VALUES (:client_id, :user_id, :user_id, :full_name, "
-                    ":role, :password_hash, :all_branches)"
+                    ":password_hash, :all_branches)"
                 ),
                 {
                     **params,
                     "full_name": full_name,
-                    "role": ROLE_HEAD_OFFICE if is_head_office else ROLE_BRANCH_MANAGER,
                     "password_hash": hasher.hash(demo_password),
                     "all_branches": 1 if is_head_office else 0,
                 },

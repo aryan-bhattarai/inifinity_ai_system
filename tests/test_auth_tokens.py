@@ -33,8 +33,8 @@ from app.auth.token_service import TokenService, build_token_settings
 from app.config import Settings
 from tests.auth_support import TEST_KEY, token_settings
 
-PRINCIPAL = Principal("bank-a", "A-0093", "Ram", "MANAGER", AccessScope.BRANCHES, ("014", "022"))
-HEAD = Principal("bank-a", "sita", "Sita", "HEAD", AccessScope.ALL, ())
+PRINCIPAL = Principal("bank-a", "A-0093", "Ram", AccessScope.BRANCHES, ("014", "022"))
+HEAD = Principal("bank-a", "sita", "Sita", AccessScope.ALL, ())
 
 
 def settings(**overrides) -> Settings:

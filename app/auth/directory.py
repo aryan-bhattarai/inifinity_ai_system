@@ -37,7 +37,6 @@ class UserRecord:
     user_id: str
     username: str
     full_name: str
-    role: str
     password_hash: str
     is_active: bool
     all_branches: bool

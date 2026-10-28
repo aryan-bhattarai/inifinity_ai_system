@@ -10,9 +10,9 @@ tasks::
     python -m scripts.manage_control_db list-users --client demo
     python -m scripts.manage_control_db add-client himal-bank "Himal Bank"
     python -m scripts.manage_control_db add-user --client himal-bank --user-id 0201 \\
-        --username sita.sharma --full-name "Sita Sharma" --role BRANCH_MANAGER --branches 014,022
+        --username sita.sharma --full-name "Sita Sharma" --branches 014,022
     python -m scripts.manage_control_db add-user --client himal-bank --user-id 0001 \\
-        --username head.office --full-name "Head Office" --role HEAD_OFFICE --all-branches
+        --username head.office --full-name "Head Office" --all-branches
     python -m scripts.manage_control_db set-password --client himal-bank --username sita.sharma
     python -m scripts.manage_control_db set-user-active --client himal-bank --username sita.sharma --inactive
     python -m scripts.manage_control_db grant-branch --client himal-bank --username sita.sharma 031
@@ -50,7 +50,6 @@ from app.auth.password import ScryptPasswordHasher
 from scripts.admin_db import admin_engine
 
 MIN_PASSWORD_LENGTH = 10
-ROLE_BRANCH_MANAGER = "BRANCH_MANAGER"
 _CLIENT_ID = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
 _BRANCH = re.compile(r"^[A-Za-z0-9]{1,10}$")
 _USER_FIELD = re.compile(r"^[^\s;'\"]{1,100}$")
@@ -94,13 +93,12 @@ def add_user(
     username: str,
     full_name: str,
     password: str,
-    role: str = ROLE_BRANCH_MANAGER,
     all_branches: bool = False,
     branches: Sequence[str] = (),
 ) -> None:
     """Creates a user of an existing client with a hashed password and branch rights."""
     _require(_CLIENT_ID, client_id, "client id")
-    for value, label in ((user_id, "user id"), (username, "username"), (role, "role")):
+    for value, label in ((user_id, "user id"), (username, "username")):
         _require(_USER_FIELD, value, label)
     if not full_name.strip():
         raise ManageError("A full name is required")
@@ -123,15 +121,14 @@ def add_user(
         raise ManageError("That user id or username already exists for this client")
     connection.execute(
         text(
-            "INSERT INTO control.app_user (client_id, user_id, username, full_name, role, "
-            "password_hash, all_branches) VALUES (:c, :u, :n, :full, :role, :hash, :all)"
+            "INSERT INTO control.app_user (client_id, user_id, username, full_name, "
+            "password_hash, all_branches) VALUES (:c, :u, :n, :full, :hash, :all)"
         ),
         {
             "c": client_id,
             "u": user_id,
             "n": username,
             "full": full_name.strip(),
-            "role": role,
             "hash": ScryptPasswordHasher().hash(password),
             "all": 1 if all_branches else 0,
         },
@@ -232,16 +229,16 @@ def list_clients(connection: Connection) -> list[tuple]:
 
 
 def list_users(connection: Connection, client_id: str) -> list[tuple]:
-    """Users of a client: username, user id, name, role, status, scope and branch list."""
+    """Users of a client: username, user id, name, status, scope and branch list."""
     users = connection.execute(
         text(
-            "SELECT username, user_id, full_name, role, is_active, all_branches "
+            "SELECT username, user_id, full_name, is_active, all_branches "
             "FROM control.app_user WHERE client_id = :c ORDER BY username"
         ),
         {"c": client_id},
     ).fetchall()
     result = []
-    for username, user_id, full_name, role, is_active, all_branches in users:
+    for username, user_id, full_name, is_active, all_branches in users:
         codes = connection.execute(
             text(
                 "SELECT branch_code FROM control.user_branch_right "
@@ -250,9 +247,7 @@ def list_users(connection: Connection, client_id: str) -> list[tuple]:
             {"c": client_id, "u": user_id},
         ).scalars()
         scope = "ALL" if all_branches else ",".join(codes) or "(none)"
-        result.append(
-            (username, user_id, full_name, role, "active" if is_active else "INACTIVE", scope)
-        )
+        result.append((username, user_id, full_name, "active" if is_active else "INACTIVE", scope))
     return result
 
 
@@ -279,7 +274,6 @@ def build_parser() -> argparse.ArgumentParser:
     p = commands.add_parser("add-user")
     for name in ("--client", "--user-id", "--username", "--full-name"):
         p.add_argument(name, required=True)
-    p.add_argument("--role", default=ROLE_BRANCH_MANAGER)
     scope = p.add_mutually_exclusive_group(required=True)
     scope.add_argument("--all-branches", action="store_true")
     scope.add_argument("--branches", help="comma separated branch codes")
@@ -333,7 +327,6 @@ def run(connection: Connection, args: argparse.Namespace) -> str:
             username=args.username,
             full_name=args.full_name,
             password=_ask_new_password(),
-            role=args.role,
             all_branches=args.all_branches,
             branches=branches,
         )

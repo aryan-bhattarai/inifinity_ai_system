@@ -6,7 +6,7 @@ HS* keys need at least 32 characters, RS*/ES* need ``JWT_VERIFYING_KEY``, and th
 be positive. A missing signing key is allowed only in development, where a random per-process
 key is generated (tokens then die on restart and do not work across workers). ``TokenService``
 issues tokens with claims ``iss``, ``aud``, ``sub`` (user id), ``tid`` (client id), ``name``,
-``role``, ``scope``, ``brs`` (branches), ``iat``, ``exp`` and ``jti``. ``verify`` needs no
+``scope``, ``brs`` (branches), ``iat``, ``exp`` and ``jti``. ``verify`` needs no
 database call: the algorithm is pinned to the configured one (the token header cannot choose),
 and signature, expiry, issuer, audience and the required claims are enforced. Claims are then
 checked again: ``tid`` and ``sub`` must be non-empty strings, each branch must match the branch
@@ -27,7 +27,7 @@ Used by:
     - ``tests.test_auth_tokens`` and other auth tests.
 
 Notes:
-    - ``name`` and ``role`` are informational; nothing in the data path trusts them.
+    - ``name`` is informational; nothing in the data path trusts them.
     - A token stays valid until it expires even if the user is deactivated; rights are
       re-checked at the next refresh.
 """
@@ -133,7 +133,6 @@ class TokenService:
             "sub": principal.user_id,
             "tid": principal.client_id,
             "name": principal.full_name,
-            "role": principal.role,
             "scope": principal.scope.value,
             "brs": list(principal.branches),
             "iat": now,
@@ -182,7 +181,6 @@ class TokenService:
             client_id=client_id,
             user_id=user_id,
             full_name=str(claims.get("name", "")),
-            role=str(claims.get("role", "")),
             scope=scope,
             branches=branches,
         )

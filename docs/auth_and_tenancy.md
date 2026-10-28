@@ -24,7 +24,7 @@
 |---|---|
 | `tid` | Client the user belongs to. The only source of the client after login. |
 | `sub` | User id (the id used in logs, memory and conversation history). |
-| `name`, `role` | Display name and role, informational. |
+| `name` | Display name, informational. |
 | `scope` | `ALL` (every branch of the client) or `BRANCHES`. |
 | `brs` | Branch codes when `scope` is `BRANCHES`; empty for `ALL`. |
 | `iss`, `aud`, `iat`, `exp`, `jti` | Standard claims. Issuer, audience and expiry are enforced. |
@@ -88,8 +88,8 @@ Schema: `database/control/001_control_schema.sql` (not run by the application). 
 
    ```sql
    INSERT INTO control.client (client_id, display_name) VALUES ('himal-bank', 'Himal Bank');
-   INSERT INTO control.app_user (client_id, user_id, username, full_name, role, password_hash, all_branches)
-   VALUES ('himal-bank', '0104', 'sita.sharma', 'Sita Sharma', 'HEAD_OFFICE', '<hash from the script>', 1);
+   INSERT INTO control.app_user (client_id, user_id, username, full_name, password_hash, all_branches)
+   VALUES ('himal-bank', '0104', 'sita.sharma', 'Sita Sharma', '<hash from the script>', 1);
    -- a branch user instead has all_branches = 0 plus one row per branch:
    -- INSERT INTO control.user_branch_right (client_id, user_id, branch_code) VALUES ('himal-bank', '0105', '014');
    ```

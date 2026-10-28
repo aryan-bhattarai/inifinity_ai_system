@@ -2,7 +2,7 @@
 
 Layer: auth. ``AccessScope`` says whether a session covers every branch of the client (``ALL``)
 or only a listed set (``BRANCHES``). ``Principal`` is the verified identity carried by an access
-token: client id, user id, display name, role, scope and branch codes (empty for ``ALL``).
+token: client id, user id, display name, scope and branch codes (empty for ``ALL``).
 ``Principal.to_user_context`` converts it to the ``UserContext`` the agent and tools use, so the
 rest of the system never sees auth internals.
 
@@ -35,7 +35,6 @@ class Principal:
     client_id: str
     user_id: str
     full_name: str
-    role: str
     scope: AccessScope
     branches: tuple[str, ...] = ()  # empty when scope is ALL
 

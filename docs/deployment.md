@@ -67,9 +67,9 @@ calls the same functions) with `python -m scripts.manage_control_db`:
 ```
 python -m scripts.manage_control_db add-client himal-bank "Himal Bank"
 python -m scripts.manage_control_db add-user --client himal-bank --user-id 0201 --username sita \
-    --full-name "Sita Sharma" --role BRANCH_MANAGER --branches 014,022
+    --full-name "Sita Sharma" --branches 014,022
 python -m scripts.manage_control_db add-user --client himal-bank --user-id 0001 --username head \
-    --full-name "Head Office" --role HEAD_OFFICE --all-branches
+    --full-name "Head Office" --all-branches
 python -m scripts.manage_control_db set-user-active --client himal-bank --username sita --inactive
 python -m scripts.manage_control_db grant-branch --client himal-bank --username sita 031
 python -m scripts.manage_control_db list-users --client himal-bank

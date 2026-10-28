@@ -119,7 +119,6 @@ def make_user(
         user_id=user_id or username,
         username=username,
         full_name=username.title(),
-        role="MANAGER",
         password_hash=password_hash,
         is_active=is_active,
         all_branches=all_branches,
