@@ -20,3 +20,4 @@ test_graph_non_interactive.py
 *.key
 # Local demo credentials
 *.local.md
+/data/*.local.csv
