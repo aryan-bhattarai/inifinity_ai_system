@@ -251,8 +251,8 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
         <p class="label-sm">Edit the payload as an attacker</p>
         <div class="field"><label for="e-tid">tid (which bank)</label>
           <select id="e-tid"><option>himal-bank</option><option>sunrise-coop</option></select></div>
-        <div class="field"><label for="e-role">role</label>
-          <select id="e-role"><option>BRANCH_MANAGER</option><option>HEAD_OFFICE</option></select></div>
+        <div class="field"><label for="e-scope">scope (which branches)</label>
+          <select id="e-scope"><option>BRANCHES</option><option>ALL</option></select></div>
         <div class="btnrow">
           <button class="btn primary" id="lab-send">Send to API</button>
           <button class="btn" id="lab-resign">Re-sign with my own key</button>
@@ -269,7 +269,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     <dl class="gloss">
       <dt>client / tenant</dt><dd>One bank or co-operative that uses INFINITY. About 500 of them.</dd>
       <dt>token</dt><dd>A short text string the API hands out after a successful login. The app sends it back on every request to prove who is calling.</dd>
-      <dt>claim</dt><dd>One fact stored inside the token, such as the person, their client, their role.</dd>
+      <dt>claim</dt><dd>One fact stored inside the token, such as the person, their client, their branch scope.</dd>
       <dt>tid</dt><dd>The claim that names the client. All data access is chosen from this value, never from the request body.</dd>
       <dt>refresh token</dt><dd>A second, longer-lived token used only to get a new access token without the password. It works once, and the server keeps only its hash.</dd>
       <dt>signature</dt><dd>The last part of the token, made with a private key only the API holds. Changing any claim breaks it.</dd>
@@ -321,19 +321,19 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
         { f: 1, t: 2, label: 'find client and user', short: 'Look up', kind: 'msg', holders: [],
           title: 'The API looks the person up',
           body: '<p>The API asks the control database about the pair <code>(client, username)</code>. The username alone is not enough, because user 0093 at one bank is a different person from user 0093 at another.</p>',
-          code: 'SELECT user_id, password_hash, status, role\nFROM   app_user\nWHERE  client_id = @client_id      -- himal-bank\nAND    username  = @username;      -- sita.sharma\n\nSELECT branch_code FROM user_rights\nWHERE  user_id = @user_id;',
+          code: 'SELECT user_id, password_hash, is_active, all_branches\nFROM   app_user\nWHERE  client_id = @client_id      -- himal-bank\nAND    username  = @username;      -- sita.sharma\n\nSELECT branch_code FROM user_rights\nWHERE  user_id = @user_id;',
           checks: [{ s: 'info', t: 'Always the pair, never the username alone.' }],
           tok: 'No token exists yet.' },
         { f: 2, t: 1, label: 'hash, status, rights', short: 'Decide', kind: 'msg', holders: [],
           title: 'The API decides whether to let her in',
-          body: '<p>The control database returns the stored password hash, whether the account is active, her role and the branches her rights cover. The API runs every check below. Only if all pass does it go on to make a token.</p>',
-          code: '{\n  "status": "active",\n  "role": "HEAD_OFFICE",\n  "rights": "ALL_BRANCHES"\n}',
+          body: '<p>The control database returns the stored password hash, whether the account is active, whether she may see every branch, and the branches her rights cover. The API runs every check below. Only if all pass does it go on to make a token.</p>',
+          code: '{\n  "is_active": true,\n  "all_branches": true\n}',
           checks: [{ s: 'pass', t: 'Client himal-bank exists and is active' }, { s: 'pass', t: 'Password matches the stored hash' }, { s: 'pass', t: 'Account status is active' }, { s: 'pass', t: 'Branch HO-001 typed on the form is inside her rights' }],
           tok: 'No token yet. Checks are running.' },
         { f: 1, t: 1, label: 'sign the token', short: 'Sign token', kind: 'token', holders: [1],
           title: 'The token is created, inside the API',
           body: '<p>This is where the token comes from. The API writes the claims, then signs them with a private key held in the secrets vault. The app, the bank database and the user never see that key.</p><p>Anyone can read the claims. Nobody without the key can change them without breaking the signature. The client is stored as <code>tid</code>, taken from the database row and not from anything the user typed later.</p>',
-          code: '{\n  "iss": "infinity-api",\n  "aud": "infinity-chat",\n  "sub": "sita.sharma",\n  "tid": "himal-bank",\n  "role": "HEAD_OFFICE",\n  "scope": "ALL",\n  "br": "HO-001",\n  "iat": 1793180400,\n  "exp": 1793181300,   <span class="dim">// 15 minutes</span>\n  "jti": "b7e1c0d2"\n}',
+          code: '{\n  "iss": "infinity-api",\n  "aud": "infinity-chat",\n  "sub": "sita.sharma",\n  "tid": "himal-bank",\n  "name": "Sita Sharma",\n  "scope": "ALL",\n  "brs": [],\n  "iat": 1793180400,\n  "exp": 1793181300,   <span class="dim">// 15 minutes</span>\n  "jti": "b7e1c0d2"\n}',
           checks: [{ s: 'info', t: 'Signed with a private key. It never leaves the API.' }, { s: 'info', t: 'Short life limits the damage if a token leaks.' }],
           tok: 'Being created inside the API.' },
         { f: 1, t: 0, label: 'access + refresh token', short: 'Receive', kind: 'token', holders: [0],
@@ -718,8 +718,8 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     { c: 'BR-037', n: 'Dharan', v: 74.3 }
   ];
   var PERSONAS = {
-    sita: { user: 'sita.sharma', role: 'HEAD_OFFICE', rights: 'ALL', formBranches: ['HO-001', 'BR-014', 'BR-022', 'BR-031', 'BR-037'] },
-    ram: { user: 'ram.thapa', role: 'BRANCH_MANAGER', rights: ['BR-014'], formBranches: ['BR-014', 'BR-022', 'BR-031'] }
+    sita: { user: 'sita.sharma', rights: 'ALL', formBranches: ['HO-001', 'BR-014', 'BR-022', 'BR-031', 'BR-037'] },
+    ram: { user: 'ram.thapa', rights: ['BR-014'], formBranches: ['BR-014', 'BR-022', 'BR-031'] }
   };
   var persona = 'sita', session = null;
 
@@ -758,7 +758,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     session = { scope: scope, br: br };
     res.className = 'result ok';
     res.innerHTML = '<b>Signed in.</b> ' + (scope === 'ALL' ? 'Token scope is every branch.' : 'Token scope is branch ' + esc(br) + ' only.' + (P.rights === 'ALL' ? ' Sita chose to narrow herself; she could not have widened a branch token.' : ''));
-    $('#claims').textContent = JSON.stringify({ tid: 'himal-bank', sub: P.user, role: P.role, br: br, scope: scope }, null, 2);
+    $('#claims').textContent = JSON.stringify({ tid: 'himal-bank', sub: P.user, br: br, scope: scope }, null, 2);
     var opts = '<option value="ALL">All my branches</option>' + BR.map(function (b) { return '<option value="' + b.c + '">' + esc(b.c + ' ' + b.n) + '</option>'; }).join('');
     $('#f-ask').innerHTML = opts; $('#ask').disabled = false;
     $('#askres').className = 'result idle'; $('#askres').textContent = 'Choose a branch and press Ask.';
@@ -800,7 +800,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
 
   /* ---------- token lab ---------- */
   var SECRET = 'api-private-key';
-  var ORIG = { iss: 'infinity-api', sub: 'priya.k', tid: 'himal-bank', role: 'BRANCH_MANAGER', br: 'BR-014', exp: 1793181300 };
+  var ORIG = { iss: 'infinity-api', sub: 'priya.k', tid: 'himal-bank', scope: 'BRANCHES', brs: ['BR-014'], exp: 1793181300 };
   var HEADER = { alg: 'RS256', typ: 'JWT' };
   function b64(s) { return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
   function cyrb53(str, seed) {
@@ -811,9 +811,9 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     return 4294967296 * (2097151 & h2) + (h1 >>> 0);
   }
   function sign(data, key) { return cyrb53(data + '|' + key).toString(16).padStart(14, '0'); }
-  var edit = { tid: ORIG.tid, role: ORIG.role }, resigned = false;
+  var edit = { tid: ORIG.tid, scope: ORIG.scope }, resigned = false;
 
-  function currentClaims() { return Object.assign({}, ORIG, { tid: edit.tid, role: edit.role }); }
+  function currentClaims() { return Object.assign({}, ORIG, { tid: edit.tid, scope: edit.scope }); }
   function drawLab() {
     var claims = currentClaims();
     var h = b64(JSON.stringify(HEADER)), p = b64(JSON.stringify(claims));
@@ -829,7 +829,7 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     return { h: h, p: p, sig: sig, claims: claims };
   }
   $('#e-tid').addEventListener('change', function (e) { edit.tid = e.target.value; resigned = false; drawLab(); labIdle(); });
-  $('#e-role').addEventListener('change', function (e) { edit.role = e.target.value; resigned = false; drawLab(); labIdle(); });
+  $('#e-scope').addEventListener('change', function (e) { edit.scope = e.target.value; resigned = false; drawLab(); labIdle(); });
   function labIdle() { var r = $('#labres'); r.className = 'result idle'; r.textContent = 'Press Send to see what the API does with this token.'; }
   $('#lab-resign').addEventListener('click', function () {
     resigned = true; drawLab();
@@ -837,14 +837,14 @@ ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap
     r.textContent = 'Signed with a guessed key. Press Send to see if the API accepts it.';
   });
   $('#lab-reset').addEventListener('click', function () {
-    edit = { tid: ORIG.tid, role: ORIG.role }; resigned = false;
-    $('#e-tid').value = ORIG.tid; $('#e-role').value = ORIG.role; drawLab(); labIdle();
+    edit = { tid: ORIG.tid, scope: ORIG.scope }; resigned = false;
+    $('#e-tid').value = ORIG.tid; $('#e-scope').value = ORIG.scope; drawLab(); labIdle();
   });
   $('#lab-send').addEventListener('click', function () {
     var t = drawLab(), expected = sign(t.h + '.' + t.p, SECRET), r = $('#labres');
     if (expected === t.sig) {
       r.className = 'result ok';
-      r.innerHTML = '<b>Accepted.</b> Signature matches. The API will use tenant <b>' + esc(t.claims.tid) + '</b>, role <b>' + esc(t.claims.role) + '</b>.';
+      r.innerHTML = '<b>Accepted.</b> Signature matches. The API will use tenant <b>' + esc(t.claims.tid) + '</b>, scope <b>' + esc(t.claims.scope) + '</b>.';
     } else {
       r.className = 'result bad';
       r.innerHTML = '<b>401 Unauthorized.</b> The API signed the received payload with its key and got <code>' + expected + '</code>, but the token carries <code>' + esc(t.sig) + '</code>. None of the claims are trusted.';
