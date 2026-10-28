@@ -168,5 +168,26 @@ class HealthTests(unittest.TestCase):
         self.assertIn("X-Request-ID", self.client.get("/healthz").headers)
 
 
+class ProbeTimingTests(unittest.TestCase):
+    def test_probes_run_in_parallel(self) -> None:
+        """Three slow dependencies must cost one timeout, not three."""
+        import time
+
+        def slow() -> None:
+            time.sleep(0.4)
+
+        slow_probes = ReadinessProbes(
+            required={"redis": slow, "control_db": slow, "data_db": slow},
+            guard=lambda: True,
+            guard_required=True,
+        )
+        started = time.perf_counter()
+        results, ready = slow_probes.run()
+        elapsed = time.perf_counter() - started
+        self.assertTrue(ready)
+        self.assertEqual(set(results.values()), {"ok"})
+        self.assertLess(elapsed, 0.9, f"probes ran one after another ({elapsed:.2f}s)")
+
+
 if __name__ == "__main__":
     unittest.main()

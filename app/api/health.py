@@ -22,10 +22,12 @@ Used by:
     - ``tests/test_middleware_and_health.py``.
 
 Notes:
-    - Each probe has a short timeout so a hung dependency cannot hang the health endpoint.
+    - Each probe has a short timeout so a hung dependency cannot hang the health endpoint, and the
+      probes run in parallel so the endpoint answers within the slowest one.
 """
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache
 
 import grpc
@@ -62,17 +64,25 @@ class ReadinessProbes:
         self.guard_required = guard_required
 
     def run(self) -> tuple[dict[str, str], bool]:
-        """Returns ``({name: ok|unavailable}, all_required_ok)``."""
+        """Returns ``({name: ok|unavailable}, all_required_ok)``.
+
+        The probes run in parallel, so /readyz takes as long as the slowest dependency (at most
+        the database login timeout), not the sum of them.
+        """
         results: dict[str, str] = {}
-        for name, probe in self.required.items():
-            try:
-                probe()
-                results[name] = OK
-            except Exception as exc:  # any failure means "not ready"; the reason stays in the log
-                logger.warning(
-                    "Readiness probe failed", metadata={"probe": name, "error": repr(exc)}
-                )
-                results[name] = UNAVAILABLE
+        with ThreadPoolExecutor(max_workers=max(1, len(self.required))) as pool:
+            futures = {name: pool.submit(probe) for name, probe in self.required.items()}
+            for name, future in futures.items():
+                try:
+                    future.result()
+                    results[name] = OK
+                except (
+                    Exception
+                ) as exc:  # any failure means "not ready"; the reason stays in the log
+                    logger.warning(
+                        "Readiness probe failed", metadata={"probe": name, "error": repr(exc)}
+                    )
+                    results[name] = UNAVAILABLE
         return results, all(value == OK for value in results.values())
 
 
