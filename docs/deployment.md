@@ -196,3 +196,23 @@ network directly, only SSH (port 22) is. So:
   and restart. `staging` switches the production safety checks off (wildcard CORS, fail-open guard and similar are
   then allowed), so use it only with demo data and switch back to `production` afterwards. Then
   `http://localhost:8090/docs` works through the tunnel.
+
+## Sharing the API with other people
+
+**Why other laptops cannot reach it today:** the server's own firewall (`ufw`) is active and the office network
+only gets SSH (port 22); ports 80, 443, 8080, 8443 and 8090 give no answer. Opening a port needs root on the
+server, so it is an administrator's change. Also, the server cannot reach SQL Server by itself, so the API
+currently depends on one person keeping `connect_gpu_server.bat` (the `-R 1433` route) open.
+
+| Option | Who can use it | What it needs |
+|---|---|---|
+| **A. Firewall change (the real fix)** | everyone on the office network, including the backend team | An administrator opens TCP 443 (with nginx and TLS, `deploy/nginx/infinity-api.conf`) or at least 8090 from the office subnets, and allows the server to reach SQL Server on 1433. The ready-to-send request is `docs/network_access_request.md`. |
+| **B. SSH tunnel per person (works today)** | colleagues who can already log in to the server by SSH | They run `connect_api_only.bat their.name@infodevelopers.local` (or `scripts/connect_api_only.sh`) and use `http://localhost:8090`. API only; the database route stays with `connect_gpu_server.bat`. |
+| **C. Run it for them** | people without server access | Share your screen, or send them `docs/api_reference.html` and `openapi.json` (the offline reference), or have them run the API locally with `run_api.bat`. |
+
+Not recommended: a public tunnelling service or opening the port to the internet. The API serves banking data and
+should be reachable from the office network only. Plain HTTP on the LAN sends access tokens unencrypted; use
+option A with TLS before real client data is involved.
+
+For option A the API trusts the client address from a proxy on the same machine (`--proxy-headers`, trusted only
+from 127.0.0.1), which `launch_main.sh` now enables; it takes effect at the next deploy.

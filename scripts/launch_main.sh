@@ -14,6 +14,8 @@
 #     process that is not running.
 #   - --stop signals the whole process group (master and workers), waits up to STOP_TIMEOUT
 #     seconds, then force-kills what is left.
+#   - Behind a reverse proxy on the same machine (deploy/nginx) the real client address and scheme are
+#     taken from X-Forwarded-* headers, trusted from 127.0.0.1 only.
 #   - Settings read from .env: API_PORT, API_WORKERS (default 1).
 # Depends on: .venv with uvicorn, curl (optional, for the readiness report after start).
 # =============================================================================
@@ -119,6 +121,7 @@ start_services() {
     # setsid: own session, so a closing terminal / SSH session / SIGHUP cannot reach the API.
     setsid nohup uvicorn app.api.main:app --host 0.0.0.0 --port "$target_port" \
         --workers "$workers" --timeout-graceful-shutdown "$GRACEFUL_SHUTDOWN_SECONDS" \
+        --proxy-headers --forwarded-allow-ips 127.0.0.1 \
         > "$DIR/api.log" 2>&1 < /dev/null &
     API_PID=$!
     echo "$API_PID" > "$PID_FILE"
