@@ -5,8 +5,8 @@ sentence per problem; ``enforce_production_settings`` raises ``StartupConfigurat
 ALL of them at once (so an operator fixes the file in one pass, not one error at a time). Nothing
 is checked unless ``APP_ENV`` is ``production``: development and test environments keep their
 relaxed defaults. The checks encode the security rules of ``AGENTS.md``: no wildcard CORS, the LLM
-Guard fails closed, the data connection is not the ``sa`` administrator, the conversation log is on
-with its own write-only login, the control database is configured, at least one client is served,
+Guard fails closed, neither the data connection nor the audit connection is the ``sa`` administrator, the
+conversation log is on with its own write-only login, the control database is configured, at least one client is served,
 and the interactive API docs are not exposed. Secret values are never put into messages.
 
 Depends on:
@@ -59,6 +59,8 @@ def production_problems(settings: Settings) -> list[str]:
         problems.append("CONVERSATION_LOG_ENABLED must be true: every turn must be audited")
     elif not (settings.SQL_AUDIT_USER and settings.SQL_AUDIT_PASSWORD):
         problems.append("SQL_AUDIT_USER and SQL_AUDIT_PASSWORD must be set for the audit log")
+    elif settings.SQL_AUDIT_USER.strip().lower() in ADMIN_LOGIN_NAMES:
+        problems.append("SQL_AUDIT_USER must be a write-only login, not the 'sa' administrator")
     if settings.ENABLE_API_DOCS:
         problems.append("ENABLE_API_DOCS must not be true: the interactive docs list every route")
     if settings.API_WORKERS < 1:

@@ -76,6 +76,7 @@ class ProductionChecksTests(unittest.TestCase):
             "DATA_SOURCE_CLIENT_IDS": dict(DATA_SOURCE_CLIENT_IDS=" , "),
             "CONVERSATION_LOG_ENABLED": dict(CONVERSATION_LOG_ENABLED=False),
             "SQL_AUDIT_USER": dict(SQL_AUDIT_USER=""),
+            "audit login is sa": dict(SQL_AUDIT_USER=" SA "),
             "ENABLE_API_DOCS": dict(ENABLE_API_DOCS=True),
             "API_WORKERS": dict(API_WORKERS=0),
             "RATE_LIMIT": dict(RATE_LIMIT="lots"),
