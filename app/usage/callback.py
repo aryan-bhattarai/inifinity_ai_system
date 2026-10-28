@@ -1,3 +1,32 @@
+"""LangChain callback that records token usage and model name for every LLM call in a turn.
+
+Sits beside the agent graph as a pure observer. ``UsageCallbackHandler`` is created once per
+request, attached to the LangChain run config, and on every ``on_llm_end`` extracts the
+provider-reported ``usage_metadata`` and the model name into an ``LLMCallUsage``. Collected calls
+are exposed through the thread-safe ``calls`` property so the persistence node can price them.
+Extraction failures are logged and swallowed: observing must never break an LLM call. If a
+response has no usage metadata a zero-token record with ``usage_reported=False`` is stored.
+Prompt or response text is never read or logged.
+
+Depends on:
+    - ``app.logger.base``: ``Logger`` interface for the injected logger.
+    - ``app.logger.console``: default ``ConsoleLogger``.
+    - ``app.usage.models``: ``LLMCallUsage`` and ``UNKNOWN_MODEL_NAME``.
+    - ``langchain_core``: ``BaseCallbackHandler`` and ``LLMResult`` types.
+
+Used by:
+    - ``app.agent.turn_config``: attaches a handler to each turn's run config.
+    - ``app.api.main``: creates a handler per request.
+    - ``streamlit_app.py``: creates a handler for the Streamlit front end.
+    - ``tests/test_usage_and_cost.py``, ``tests/test_tenancy.py``,
+      ``tests/test_memory_isolation.py``: exercise it with fake LLM results.
+
+Notes:
+    - ``run_inline = True`` so usage is recorded before the next graph node starts.
+    - Streaming merges chunk metadata by string concatenation, so model names can arrive
+      repeated; ``_collapse_repeats`` undoes that.
+"""
+
 import threading
 from typing import Any
 
@@ -21,16 +50,19 @@ class UsageCallbackHandler(BaseCallbackHandler):
     run_inline = True
 
     def __init__(self, logger: Logger | None = None) -> None:
+        """Create an empty collector; ``logger`` defaults to a console logger."""
         self._calls: list[LLMCallUsage] = []
         self._lock = threading.Lock()
         self._logger = logger or ConsoleLogger("USAGE_CALLBACK")
 
     @property
     def calls(self) -> tuple[LLMCallUsage, ...]:
+        """Snapshot of the usage records collected so far, in call order (thread-safe copy)."""
         with self._lock:
             return tuple(self._calls)
 
     def on_llm_end(self, response: LLMResult, **kwargs: Any) -> None:
+        """Record usage for a finished LLM call; any extraction error is logged and ignored."""
         try:
             usage = self._extract_usage(response)
         except Exception as exc:  # observing must never break the LLM call

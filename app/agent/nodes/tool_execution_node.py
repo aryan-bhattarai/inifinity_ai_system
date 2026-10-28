@@ -1,3 +1,33 @@
+"""Tool runner: execute the tool calls requested by the executor LLM.
+
+Agent graph node that runs after an executor node whose last message has tool calls.
+``tool_execution_node`` looks each call up in the registered ``all_tools`` by name and
+invokes it with a ``RunnableConfig`` carrying ``user_context`` from the state, so branch
+access control is enforced inside each tool. Each result becomes a ``ToolMessage``; a tool
+exception is caught, logged and returned to the model as an ``Execution Error`` message
+instead of failing the graph. Calls to unknown tool names are silently skipped (no
+``ToolMessage`` is produced).
+
+State keys:
+    - Reads: ``messages`` (last message tool calls), ``user_context``.
+    - Writes: ``messages`` (appends one ``ToolMessage`` per executed call).
+
+Depends on:
+    - ``app.agent.state``: ``AgentState``.
+    - ``app.tools``: ``all_tools`` registry of tool callables.
+    - ``app.logger.console``: ``ConsoleLogger``.
+    - ``langchain_core``: ``ToolMessage`` and ``RunnableConfig``.
+
+Used by:
+    - ``app.agent.graph``: node ``tool_execution_node``; next node is
+      ``result_validator_node``.
+
+Notes:
+    - Tool arguments come from the LLM and are untrusted; validation lives in the tools and
+      in the data layer behind them.
+    - The tool exception text is sent back to the LLM, not to the user.
+"""
+
 from typing import Any
 
 from langchain_core.messages import ToolMessage
@@ -28,9 +58,7 @@ def tool_execution_node(state: AgentState) -> dict[str, Any]:
 
     # Build a RunnableConfig that carries user_context to the tool
     user_context = state.get("user_context")
-    tool_config: RunnableConfig = {
-        "configurable": {"user_context": user_context}
-    }
+    tool_config: RunnableConfig = {"configurable": {"user_context": user_context}}
 
     for call in last_msg.tool_calls:
         tool_name = call.get("name")
@@ -61,4 +89,3 @@ def tool_execution_node(state: AgentState) -> dict[str, Any]:
                 )
 
     return {"messages": tool_responses}
-

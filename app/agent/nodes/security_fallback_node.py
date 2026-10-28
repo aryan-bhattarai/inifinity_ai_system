@@ -1,3 +1,25 @@
+"""Fixed refusal responses when the input or output security gate blocks a turn.
+
+Agent graph node reached from ``security_node`` (input violation) or
+``output_sanitization_node`` (output violation). ``security_fallback_node`` selects a
+hardcoded, polite message by ``ViolationType``, so no model-generated or blocked content is
+ever returned.
+
+State keys:
+    - Reads: ``security_violation``.
+    - Writes: ``final_output`` and ``messages`` (appends an ``AIMessage`` with the same text).
+
+Depends on:
+    - ``app.agent.state``: ``AgentState``.
+    - ``app.security.models``: ``ViolationType``.
+    - ``app.logger.console``: ``ConsoleLogger``.
+    - ``langchain_core``: ``AIMessage``.
+
+Used by:
+    - ``app.agent.graph``: node ``security_fallback_node``; next node is
+      ``persist_conversation_node``.
+"""
+
 from typing import Any
 
 from langchain_core.messages import AIMessage

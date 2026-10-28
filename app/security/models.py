@@ -1,3 +1,19 @@
+"""Data types shared across the security package.
+
+Security layer. Defines ``SecurityViolationException`` (raised on a rejected input),
+``PIIMatch`` (one detected PII entity with offsets), ``SanitizedInput`` (frozen result of
+the input pipeline: raw text, sanitised text, PII matches and an injection flag) and
+``ViolationType`` (input vs output violation markers). No logic, no I/O.
+
+Depends on:
+
+Used by:
+    - ``app.security.pipeline``, ``app.security.pii``: produce and consume these types.
+    - ``app.agent.nodes.security_node``, ``security_fallback_node``,
+      ``output_sanitization_node``: use the exception and ``ViolationType``.
+    - ``tests.test_conversation_log``, ``tests.test_login_throttle_and_guard``: import them.
+"""
+
 from dataclasses import dataclass, field
 from enum import auto
 
@@ -27,5 +43,7 @@ class SanitizedInput:
 
 
 class ViolationType:
+    """Marker values telling whether a violation came from the input or the output."""
+
     INPUT_VIOLATION = auto()
     OUTPUT_VIOLATION = auto()

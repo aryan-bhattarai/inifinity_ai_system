@@ -26,6 +26,32 @@ get_configured_port() {
     echo "8090"
 }
 
+get_env_value() {
+    # get_env_value KEY DEFAULT: value of KEY from .env (quotes/CR stripped), else DEFAULT
+    local value=""
+    if [ -f "$DIR/.env" ]; then
+        value=$(grep -E "^[[:space:]]*$1=" "$DIR/.env" | tail -n 1 | cut -d '=' -f2- | tr -d ' "\r\n\t')
+    fi
+    echo "${value:-$2}"
+}
+
+wait_until_ready() {
+    # Waits for the API to answer, then prints its /readyz report (Redis, control DB, data DB, guard).
+    local port="$1" attempts=0
+    command -v curl >/dev/null 2>&1 || { echo "  (curl not installed: skipping the readiness check)"; return 0; }
+    while ! curl -fsS "http://127.0.0.1:$port/healthz" >/dev/null 2>&1; do
+        sleep 1
+        attempts=$((attempts + 1))
+        if [ "$attempts" -ge 60 ]; then
+            echo "  [ERROR] API did not answer on port $port within 60s. See: tail -n 50 $DIR/api.log"
+            return 1
+        fi
+    done
+    echo "  [OK] API is up after ${attempts}s. Readiness report:"
+    curl -sS "http://127.0.0.1:$port/readyz" | sed 's/^/    /'
+    echo ""
+}
+
 start_services() {
     cd "$DIR"
     source .venv/bin/activate
@@ -43,14 +69,17 @@ start_services() {
 
     local target_port=$(get_configured_port "$1")
 
-    echo "Starting FastAPI Backend on port $target_port (background)..."
-    nohup uvicorn app.api.main:app --host 0.0.0.0 --port "$target_port" > "$DIR/api.log" 2>&1 &
+    local workers
+    workers=$(get_env_value API_WORKERS 1)
+    echo "Starting FastAPI Backend on port $target_port with $workers worker(s) (background)..."
+    nohup uvicorn app.api.main:app --host 0.0.0.0 --port "$target_port" --workers "$workers" > "$DIR/api.log" 2>&1 &
     API_PID=$!
     echo "$API_PID" >> "$PID_FILE"
     echo "$target_port" > "$PORT_FILE"
     echo "  [OK] FastAPI Backend started on port $target_port (PID $API_PID)"
-    echo "  URL:  http://localhost:$target_port/docs"
-    echo "  Logs: tail -f $DIR/api.log"
+    echo "  Health: http://localhost:$target_port/healthz   Readiness: http://localhost:$target_port/readyz"
+    echo "  Logs:   tail -f $DIR/api.log"
+    wait_until_ready "$target_port"
 }
 
 stop_services() {

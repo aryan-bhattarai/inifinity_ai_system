@@ -1,3 +1,31 @@
+"""Tests for persisting one log row per conversation turn (tokens, cost, model, latency, status).
+
+Covers ``persist_conversation_node`` (records user, tokens, cost, model and latency; an input
+violation withholds the raw message while an output violation keeps the sanitized input; a missing
+usage collector or conversation id still persists; a repository failure never raises into the
+graph; no repository means no-op) and ``SqlServerConversationRepository`` against SQLite (one
+INSERT per turn; database errors become the domain ``ConversationLogWriteError``).
+
+Production modules under test: ``app.agent.nodes.persist_conversation_node``,
+``app.repositories.conversation_repository``,
+``app.repositories.sqlserver_conversation_repository``, ``app.models.conversation_turn``,
+``app.usage.pricing`` and ``app.usage.models``.
+
+Depends on:
+    - ``app.agent.config_keys``, ``app.agent.nodes.persist_conversation_node``: node and config
+      keys.
+    - ``app.models.conversation_turn``, ``app.repositories.*``: record and repository types.
+    - ``app.security.models``, ``app.usage.*``: violation types, usage and pricing for cost.
+    - ``sqlalchemy``: in-memory SQLite engine standing in for SQL Server.
+    - ``langchain_core``: message types.
+
+Used by:
+    - pytest / ``unittest`` discovery.
+
+Notes:
+    - The SQLite DDL in the repository test mirrors the migration's columns; keep it in sync.
+"""
+
 import json
 import sqlite3
 import unittest
@@ -29,31 +57,43 @@ from app.security.models import ViolationType
 from app.usage.models import LLMCallUsage
 from app.usage.pricing import CostCalculator, ModelPrice, PricingTable
 
-USER_CONTEXT = {"user_id": "U1", "full_name": "Asha Rai", "allowed_branches": ["001"]}
+USER_CONTEXT = {
+    "user_id": "U1",
+    "full_name": "Asha Rai",
+    "allowed_branches": ["001"],
+    "client_id": "bank-a",
+}
 
 
 class FakeRepository(ConversationLogRepository):
+    """Collect added records; raise ``ConversationLogWriteError`` when ``fail`` is set."""
+
     def __init__(self, fail: bool = False) -> None:
         self.records: list[ConversationTurnRecord] = []
         self.fail = fail
 
     def add(self, record: ConversationTurnRecord) -> None:
+        """Store the record, or raise if configured to fail."""
         if self.fail:
             raise ConversationLogWriteError("db down")
         self.records.append(record)
 
 
 class FakeCollector:
+    """Stand-in for the usage collector: exposes a fixed tuple of calls."""
+
     def __init__(self, calls: tuple[LLMCallUsage, ...]) -> None:
         self.calls = calls
 
 
 def _calculator() -> CostCalculator:
+    """Cost calculator priced for ``gpt-4o-mini`` only (0.15 input, 0.60 output per million)."""
     pricing = PricingTable({"gpt-4o-mini": ModelPrice(Decimal("0.15"), Decimal("0.60"))}, "v1")
     return CostCalculator(pricing)
 
 
 def _config(started: datetime, calls: tuple[LLMCallUsage, ...] = ()) -> dict[str, Any]:
+    """Build the LangGraph config: conversation id, turn start time, fake usage collector."""
     return {
         "configurable": {
             CONVERSATION_ID_KEY: "8d4d8f55-6a27-4f0e-9a0b-4a3d3f6c9a11",
@@ -64,6 +104,8 @@ def _config(started: datetime, calls: tuple[LLMCallUsage, ...] = ()) -> dict[str
 
 
 class PersistConversationNodeTests(unittest.TestCase):
+    """Behaviour of the persist node over ``FakeRepository``."""
+
     def setUp(self) -> None:
         self.repo = FakeRepository()
         self.node = create_persist_conversation_node(self.repo, _calculator())
@@ -71,7 +113,10 @@ class PersistConversationNodeTests(unittest.TestCase):
 
     def _state(self, **overrides: Any) -> dict[str, Any]:
         state: dict[str, Any] = {
-            "messages": [HumanMessage(content="balance of branch 001?"), AIMessage(content="It is 5")],
+            "messages": [
+                HumanMessage(content="balance of branch 001?"),
+                AIMessage(content="It is 5"),
+            ],
             "user_context": USER_CONTEXT,
             "route": "balance_executor",
             "final_output": "It is 5",
@@ -139,7 +184,7 @@ class SqlServerConversationRepositoryTests(unittest.TestCase):
             conn.execute(
                 text(
                     "CREATE TABLE conversation_turns (turn_id INTEGER PRIMARY KEY, conversation_id TEXT,"
-                    " user_id TEXT, user_full_name TEXT, user_message TEXT, assistant_response TEXT,"
+                    " client_id TEXT, user_id TEXT, user_full_name TEXT, user_message TEXT, assistant_response TEXT,"
                     " route TEXT, status TEXT, created_at TEXT, latency_ms INT, input_tokens INT,"
                     " output_tokens INT, total_tokens INT, cost_usd TEXT, models_used TEXT,"
                     " llm_calls TEXT, pricing_version TEXT)"
@@ -156,18 +201,33 @@ class SqlServerConversationRepositoryTests(unittest.TestCase):
         calc = _calculator()
         turn = calc.calculate([LLMCallUsage("gpt-4o-mini", 400, 100)])
         record = ConversationTurnRecord(
-            conversation_id="c1", user_id="U1", user_full_name="Asha Rai",
-            user_message="q", assistant_response="a", route="balance_executor",
-            status=TurnStatus.OK, created_at=datetime.now(timezone.utc), latency_ms=12,
-            input_tokens=turn.input_tokens, output_tokens=turn.output_tokens,
-            cost_usd=turn.total_cost_usd, models_used=turn.models_used,
-            llm_calls=turn.calls, pricing_version=turn.pricing_version,
+            conversation_id="c1",
+            client_id="bank-a",
+            user_id="U1",
+            user_full_name="Asha Rai",
+            user_message="q",
+            assistant_response="a",
+            route="balance_executor",
+            status=TurnStatus.OK,
+            created_at=datetime.now(timezone.utc),
+            latency_ms=12,
+            input_tokens=turn.input_tokens,
+            output_tokens=turn.output_tokens,
+            cost_usd=turn.total_cost_usd,
+            models_used=turn.models_used,
+            llm_calls=turn.calls,
+            pricing_version=turn.pricing_version,
         )
         SqlServerConversationRepository(self.engine).add(record)
 
         with self.engine.connect() as conn:
-            row = conn.execute(text("SELECT user_id, total_tokens, models_used, llm_calls FROM conversation_turns")).one()
-        self.assertEqual(row.user_id, "U1")
+            row = conn.execute(
+                text(
+                    "SELECT client_id, user_id, total_tokens, models_used, llm_calls"
+                    " FROM conversation_turns"
+                )
+            ).one()
+        self.assertEqual((row.client_id, row.user_id), ("bank-a", "U1"))
         self.assertEqual(row.total_tokens, 500)
         self.assertEqual(json.loads(row.models_used), ["gpt-4o-mini"])
         self.assertEqual(json.loads(row.llm_calls)[0]["input_tokens"], 400)
@@ -175,8 +235,22 @@ class SqlServerConversationRepositoryTests(unittest.TestCase):
     def test_database_error_becomes_domain_error(self) -> None:
         broken = create_engine("sqlite://")  # no table
         record = ConversationTurnRecord(
-            "c1", "U1", "n", "q", "a", "r", TurnStatus.OK, datetime.now(timezone.utc),
-            1, 0, 0, Decimal(0), (), (), "v",
+            "c1",
+            "bank-a",
+            "U1",
+            "n",
+            "q",
+            "a",
+            "r",
+            TurnStatus.OK,
+            datetime.now(timezone.utc),
+            1,
+            0,
+            0,
+            Decimal(0),
+            (),
+            (),
+            "v",
         )
         with self.assertRaises(ConversationLogWriteError):
             SqlServerConversationRepository(broken).add(record)

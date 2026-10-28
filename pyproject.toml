@@ -20,3 +20,18 @@ dependencies = [
     "pandas>=3.0.6",
     "openpyxl>=3.1.5",
 ]
+
+[tool.pytest.ini_options]
+# scripts/test_*.py are manual scripts that query the live database; never collect them.
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["app/security/generated"]  # protoc output, regenerated from proto/
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+# `ruff format` owns code layout. The long lines left over are string literals (LLM prompts,
+# SQL, log messages) that must not be re-wrapped, so E501 is not enforced.
+ignore = ["E501"]

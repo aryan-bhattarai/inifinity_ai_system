@@ -1,0 +1,105 @@
+# Deployment and operations guide
+
+## What runs where
+
+| Part | Where | Notes |
+|---|---|---|
+| API (FastAPI, `app.api.main:app`) | GPU server, `~/infinity_ai_main` | started by `scripts/launch_main.sh` |
+| LLM Guard (3 GPU replicas + load balancer, port 50050) | GPU server, `~/infinity_ai_guard` | started by its own `launch_replicas.sh` |
+| Redis | GPU server (system service) | sessions, refresh tokens, chat memory, rate limits. Redis 6.2 or newer. |
+| SQL Server | database server | data views, `control` schema, `dbo.conversation_turns` |
+
+`scripts/launch_all.sh --start|--stop|--status` starts Redis, then the Guard cluster, then the API.
+
+## Database logins (least privilege)
+
+The API never connects as an administrator. Three logins, each with exactly what it needs:
+
+| Login | Setting | May do |
+|---|---|---|
+| `infinity_app_reader` | `SQL_USER` / `SQL_PASSWORD` | SELECT on the `vw_*` views, the `DIM_*` tables the tools read and `dbo.conversation_turns` (history). DENY on schema `control`. No writes, no core-banking tables. |
+| `infinity_control_reader` | `CONTROL_SQL_USER` / `CONTROL_SQL_PASSWORD` | SELECT on schema `control` only (clients, users, branch rights). |
+| audit writer | `SQL_AUDIT_USER` / `SQL_AUDIT_PASSWORD` | INSERT on `dbo.conversation_turns` only. |
+
+Create the first two with `python -m scripts.create_app_login` and `python -m scripts.provision_demo`
+(an administrator login is typed at a prompt or given as `SQL_ADMIN_USER` / `SQL_ADMIN_PASSWORD`; keep
+those out of the server's `.env`). In production the service **refuses to start** if `SQL_USER` is `sa`.
+
+## Production settings (`APP_ENV=production`)
+
+With `APP_ENV=production` the API checks its configuration at start-up and refuses to run, listing every
+problem at once (`app/startup_checks.py`, plus the JWT key and Redis checks):
+
+| Setting | Required value |
+|---|---|
+| `JWT_SIGNING_KEY` | random secret of 32+ characters, the same on every worker and server instance |
+| `REDIS_URL` | contains a password (`redis://:password@host:6379/0`; `rediss://` for TLS) |
+| `CORS_ALLOWED_ORIGINS` | the real frontend origins, comma separated; never `*` or empty |
+| `LLM_GUARD_FAIL_OPEN` | `false` (chat is refused while the guard is unreachable) |
+| `SQL_USER` | a least-privilege login, not `sa` |
+| `CONTROL_SQL_DB`, `CONTROL_SQL_USER`, `CONTROL_SQL_PASSWORD` | set (`CONTROL_SQL_SERVER` empty = same server as `SQL_SERVER`) |
+| `DATA_SOURCE_CLIENT_IDS` | the client ids served by this data source |
+| `CONVERSATION_LOG_ENABLED`, `SQL_AUDIT_USER`, `SQL_AUDIT_PASSWORD` | audit log on, with its write-only login |
+| `ENABLE_API_DOCS` | unset or `false` (the interactive docs and schema are not served) |
+| `API_WORKERS` | 1 or more; 2-4 is typical (workers share Redis, so limits and sessions stay consistent) |
+| `RATE_LIMIT` | `<count>/<second\|minute\|hour>`, per user, chat routes only (default `20/minute`) |
+
+## Starting, stopping, checking
+
+```
+~/infinity_ai_main/launch_main.sh --start      # API only (reads API_PORT and API_WORKERS from .env)
+~/infinity_ai_main/launch_main.sh --status
+~/infinity_ai_main/launch_main.sh --stop
+curl -s localhost:8090/healthz                 # liveness: {"status":"ok"}
+curl -s localhost:8090/readyz                  # readiness: redis, control_db, data_db, llm_guard
+tail -f ~/infinity_ai_main/api.log
+```
+
+`/readyz` returns 503 if Redis, the control database or the data database is down. `llm_guard: down`
+with `chat_available: false` means login, history and quick questions work but chat questions are
+refused. Every response carries `X-Request-ID`; quote it when reporting a problem and grep it in the log.
+
+## Managing clients and users
+
+The API only reads the control database. Users are recorded by an operator (or an onboarding job that
+calls the same functions) with `python -m scripts.manage_control_db`:
+
+```
+python -m scripts.manage_control_db add-client himal-bank "Himal Bank"
+python -m scripts.manage_control_db add-user --client himal-bank --user-id 0201 --username sita \
+    --full-name "Sita Sharma" --role BRANCH_MANAGER --branches 014,022
+python -m scripts.manage_control_db add-user --client himal-bank --user-id 0001 --username head \
+    --full-name "Head Office" --role HEAD_OFFICE --all-branches
+python -m scripts.manage_control_db set-user-active --client himal-bank --username sita --inactive
+python -m scripts.manage_control_db grant-branch --client himal-bank --username sita 031
+python -m scripts.manage_control_db list-users --client himal-bank
+```
+
+There is deliberately no self-registration. Changes apply to new logins immediately and to existing
+sessions at their next token renewal (at most 15 minutes).
+
+## Looking at the data yourself
+
+`database/control/inspect_control.sql` is a set of read-only queries (clients, users, scopes, branch
+rights, conversation rows per client, and what each application login may do).
+
+## Rotating secrets
+
+- **JWT signing key**: change `JWT_SIGNING_KEY` and restart every instance together. All sessions end
+  and users log in again.
+- **A SQL login password**: `ALTER LOGIN ... WITH PASSWORD`, update `.env`, restart.
+- **A user's password**: `set-password` above.
+
+## Not covered yet (be aware before calling this "done")
+
+- **TLS** is not terminated by this service. Put it behind a reverse proxy or load balancer with a
+  certificate, or start uvicorn with certificate options. Until then tokens travel unencrypted on the LAN.
+- **Per-client data isolation inside the database** (a `tenant_id` column with row-level security) and
+  separate data sources per client are not built. Today every served client reads the same database
+  through branch filters in the application.
+- **Load**: the request path makes 3 or more sequential LLM calls plus the guard scan per chat question.
+  No load test at the target of 500+ clients has been run, and there are no caches yet.
+- **Monitoring**: logs are structured text on disk; there are no metrics, alerts or tracing export.
+- **Backups, high availability and Redis persistence** are infrastructure and are not configured here.
+- **The refresh-token store** and rate limiter need Redis. If Redis is down, login and renewal return 503.
+- **The Streamlit demo** reads core-banking user tables and does not work with the least-privilege login.

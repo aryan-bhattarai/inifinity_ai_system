@@ -1,7 +1,29 @@
+"""Tests for ``LLMService``: primary/fallback routing, failover timing and the circuit breaker.
+
+Covers sync and async ``invoke``/``ainvoke``, ``stream``/``astream`` on the primary and on fallback
+after a primary error, a strict timeout that triggers fast failover, the circuit breaker skipping
+the primary after consecutive failures and resetting on recovery, ``RuntimeError`` when all
+providers fail, and ``_normalize_config`` injecting the presenter callback into plain, callback
+manager and existing-list configs.
+
+Production module under test: ``app.llm.service``.
+
+Depends on:
+    - ``app.llm.service``: ``LLMService``.
+    - ``langchain_core.messages``: ``AIMessage`` and chunk types returned by the fake client.
+
+Used by:
+    - pytest / ``unittest`` discovery.
+
+Notes:
+    - No real provider is called; ``FakeSyncAsyncClient`` replaces every model client.
+    - The circuit breaker is class-level state, so ``setUp`` and ``tearDown`` reset it.
+"""
+
 import asyncio
 import time
 import unittest
-from unittest.mock import AsyncMock, MagicMock
+from unittest.mock import MagicMock
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 
@@ -54,6 +76,8 @@ class FakeSyncAsyncClient:
 
 
 class TestLLMService(unittest.TestCase):
+    """Routing, failover and circuit-breaker behaviour of ``LLMService``."""
+
     def setUp(self):
         LLMService.reset_circuit_breaker()
 
@@ -119,9 +143,7 @@ class TestLLMService(unittest.TestCase):
     def test_ainvoke_strict_timeout_triggers_fast_failover(self):
         async def _test():
             # Primary hangs for 2.0s, but primary_timeout is 0.1s
-            primary = FakeSyncAsyncClient(
-                "primary_hanging", delay_s=2.0
-            )
+            primary = FakeSyncAsyncClient("primary_hanging", delay_s=2.0)
             secondary = FakeSyncAsyncClient("secondary_fast")
             service = LLMService(
                 primary_client=primary,
@@ -252,7 +274,8 @@ class TestLLMService(unittest.TestCase):
         self.assertIn(mock_handler, normalized["callbacks"])
 
     def test_normalize_config_with_callback_manager(self):
-        from langchain_core.callbacks import CallbackManager, BaseCallbackHandler
+        from langchain_core.callbacks import BaseCallbackHandler, CallbackManager
+
         mock_handler = BaseCallbackHandler()
         manager = CallbackManager([])
         config = {

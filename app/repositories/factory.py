@@ -1,3 +1,25 @@
+"""Factories that build the conversation log and history repositories.
+
+``create_conversation_log_repository`` returns the SQL Server write repository bound to the
+dedicated audit engine, or ``None`` when ``CONVERSATION_LOG_ENABLED`` is off or the audit
+credentials are missing (it logs the reason and persistence is simply disabled; callers must
+handle ``None``). ``create_conversation_history_repository`` returns the read repository on the
+regular read engine. Keeping the choice of implementation here lets the rest of the code depend
+on the repository interfaces only.
+
+Depends on:
+    - ``app.config``: ``get_settings`` for ``CONVERSATION_LOG_ENABLED``.
+    - ``app.logger.console``: ``ConsoleLogger``.
+    - ``app.repositories.*``: the two interfaces and both SQL Server implementations.
+    - ``app.services.audit_database_service``: the write-scoped audit engine.
+    - ``app.services.database_service``: the shared read engine (``DatabaseService``).
+
+Used by:
+    - ``app.agent.graph``: builds the log repository for the persistence node.
+    - ``app.api.main``: builds the log and history repositories at startup.
+    - ``streamlit_app.py``: builds the history repository for the demo UI.
+"""
+
 from app.config import get_settings
 from app.logger.console import ConsoleLogger
 from app.repositories.conversation_history_repository import (

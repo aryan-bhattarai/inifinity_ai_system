@@ -1,3 +1,25 @@
+"""In-memory metrics collector for counters, gauges, timings and host resource usage.
+
+``MetricsCollector`` accumulates named counters (``increment``), gauges (``record``) and timing
+samples in milliseconds (``timing`` or the ``measure_timing`` context manager). ``getSummary``
+builds a ``TelemetrySummary`` snapshot that adds CPU and memory gauges from ``psutil``, derived
+rates (``cache_hit_rate`` from ``cache_hit``/``cache_miss``, ``error_rate`` from
+``error_count``/``request_count``) and per-timing min, max, average and P95. Rates are 0.0 when
+the denominator is 0.
+
+Depends on:
+    - ``app.metrics.models``: ``TelemetrySummary`` and ``TimingStats``.
+    - ``psutil``: system CPU and memory readings.
+
+Used by:
+    - ``tests/test_metrics.py``: unit tests.
+    - No production importers in ``app/``.
+
+Notes:
+    - State is plain dicts with no locking; it is not safe for concurrent writers.
+    - Metric names are caller-defined; never put user data or identifiers in them.
+"""
+
 import time
 from contextlib import contextmanager
 from typing import Any

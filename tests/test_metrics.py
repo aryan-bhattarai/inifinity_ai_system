@@ -1,3 +1,21 @@
+"""Tests for the in-process metrics collector and the token budget service.
+
+Covers ``MetricsCollector`` (gauges, counters and derived rates, timing statistics and the
+``measure_timing`` context, presence of system metrics) and ``TokenBudgetService`` (token
+estimation, accumulating usage totals, budget limit checks, LangSmith metadata).
+
+Production modules under test: ``app.metrics.collector`` and ``app.metrics.token_budget``.
+
+Depends on:
+    - ``app.metrics``: ``MetricsCollector``, ``TokenBudgetService``.
+
+Used by:
+    - pytest / ``unittest`` discovery.
+
+Notes:
+    - Pure in-process tests; nothing external is used.
+"""
+
 import time
 import unittest
 
@@ -86,9 +104,7 @@ class TestTokenBudgetService(unittest.TestCase):
             input_text="Show top customers",
             output_text="Top customer is Corp A.",
         )
-        self.assertEqual(
-            self.service.total_tokens, initial_total + usage2["total_tokens"]
-        )
+        self.assertEqual(self.service.total_tokens, initial_total + usage2["total_tokens"])
 
     def test_check_budget_limits(self) -> None:
         self.assertTrue(self.service.check_budget(10))

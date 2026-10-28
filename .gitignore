@@ -18,3 +18,5 @@ test_graph_non_interactive.py
 
 *.crt
 *.key
+# Local demo credentials
+*.local.md

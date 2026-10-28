@@ -1,3 +1,24 @@
+"""Server-side chart rendering that returns base64-encoded PNG images.
+
+Defines ``BaseChartGenerator`` (abstract strategy that builds a matplotlib figure) with bar,
+line and donut-style pie implementations, and ``AnalyticsService.generate_chart_base64`` that
+picks a generator by chart type, renders it to an in-memory PNG and returns the base64 text. An
+unsupported chart type or any rendering error is logged and returns an empty string, never an
+exception. It uses the non-interactive ``Agg`` backend and closes figures after rendering to
+free memory. It handles already-computed numbers only and never touches the database.
+
+Depends on:
+    - ``app.logger.console``: ``ConsoleLogger``.
+    - ``matplotlib``: figure rendering (``Agg`` backend).
+
+Used by:
+    - No importers found in ``app/``, ``tests/``, ``scripts/`` or ``streamlit_app.py``;
+      charts in the app are produced by ``app.plotting``.
+
+Notes:
+    - ``pyplot`` keeps global state and is not thread-safe; avoid concurrent use.
+"""
+
 import base64
 import io
 from abc import ABC, abstractmethod
@@ -17,16 +38,15 @@ class BaseChartGenerator(ABC):
     """Abstract base class for all chart generators."""
 
     @abstractmethod
-    def generate(
-        self, title: str, labels: list[str], values: list[float], **kwargs
-    ) -> plt.Figure:
+    def generate(self, title: str, labels: list[str], values: list[float], **kwargs) -> plt.Figure:
         """Generates a matplotlib Figure."""
 
 
 class BarChartGenerator(BaseChartGenerator):
-    def generate(
-        self, title: str, labels: list[str], values: list[float], **kwargs
-    ) -> plt.Figure:
+    """Vertical bar chart with value labels on each bar."""
+
+    def generate(self, title: str, labels: list[str], values: list[float], **kwargs) -> plt.Figure:
+        """Build a bar chart figure."""
         fig, ax = plt.subplots(figsize=(10, 6))
         bars = ax.bar(labels, values, color="#3b82f6", edgecolor="white", linewidth=0.5)
         ax.set_title(title, fontsize=14, fontweight="bold", pad=15)
@@ -49,9 +69,10 @@ class BarChartGenerator(BaseChartGenerator):
 
 
 class LineChartGenerator(BaseChartGenerator):
-    def generate(
-        self, title: str, labels: list[str], values: list[float], **kwargs
-    ) -> plt.Figure:
+    """Line chart with markers and a light fill under the line."""
+
+    def generate(self, title: str, labels: list[str], values: list[float], **kwargs) -> plt.Figure:
+        """Build a line chart figure."""
         fig, ax = plt.subplots(figsize=(10, 6))
         ax.plot(labels, values, color="#10b981", linewidth=2.5, marker="o", markersize=6)
         ax.fill_between(labels, values, alpha=0.1, color="#10b981")
@@ -66,9 +87,10 @@ class LineChartGenerator(BaseChartGenerator):
 
 
 class PieChartGenerator(BaseChartGenerator):
-    def generate(
-        self, title: str, labels: list[str], values: list[float], **kwargs
-    ) -> plt.Figure:
+    """Donut-style pie chart with percentage labels."""
+
+    def generate(self, title: str, labels: list[str], values: list[float], **kwargs) -> plt.Figure:
+        """Build a pie chart figure."""
         fig, ax = plt.subplots(figsize=(8, 8))
         colors = plt.cm.Set3.colors[: len(labels)]
         wedges, texts, autotexts = ax.pie(

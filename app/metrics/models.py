@@ -1,3 +1,19 @@
+"""Data transfer objects for telemetry and token usage records.
+
+``TimingStats`` is a frozen summary (count, min, max, average, P95 in ms) of one timing metric.
+``TokenUsageRecord`` is a frozen record of input, output and total tokens plus model name for an
+LLM call. ``TelemetrySummary`` is the snapshot returned by ``MetricsCollector.getSummary``; it
+also supports dict-style access (``summary["counters"]``, ``"gauges" in summary``) for backward
+compatibility and ``to_dict``.
+
+Depends on:
+    - No project modules (stdlib ``dataclasses`` and ``typing`` only).
+
+Used by:
+    - ``app.metrics.collector``: builds ``TelemetrySummary`` and ``TimingStats``.
+    - ``app.metrics``: re-exports all three classes.
+"""
+
 from dataclasses import dataclass, field
 from typing import Any
 

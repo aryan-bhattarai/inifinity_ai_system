@@ -1,5 +1,30 @@
+"""Factory for provider-specific LangChain chat models, with client caching.
+
+Maps a provider name from configuration to a concrete ``BaseChatModel``: ``groq``, ``openai``,
+``gemini``, ``self_hosted`` (OpenAI-compatible server such as vLLM; the ``/chat/completions``
+suffix is stripped from the endpoint) and ``openrouter``. Provider packages are imported lazily so
+only the one in use must be installed. An unknown provider raises ``ValueError``. Instances are
+memoized with ``lru_cache`` keyed on all arguments, so the same configuration reuses one client.
+Business logic calls only ``LLMFactory.create_client``, keeping it provider-agnostic.
+
+Depends on:
+    - ``langchain_core``: ``BaseChatModel`` return type.
+    - ``langchain_groq``, ``langchain_openai``, ``langchain_google_genai``: provider clients,
+      imported lazily per provider.
+
+Used by:
+    - ``app.llm.service``: builds the primary and secondary clients.
+    - ``app.agent.nodes.intent_classifier_node``: creates the classifier model.
+
+Notes:
+    - The API key is part of the cache key (kept in memory only); it is never logged here.
+    - ``self_hosted`` falls back to a localhost endpoint and a dummy key when none is configured.
+"""
+
 from functools import lru_cache
+
 from langchain_core.language_models.chat_models import BaseChatModel
+
 
 @lru_cache(maxsize=20)
 def _get_cached_client(
@@ -12,6 +37,11 @@ def _get_cached_client(
     timeout: float | None = None,
     max_retries: int | None = None,
 ) -> BaseChatModel:
+    """Build and memoize a chat model for the given provider and settings.
+
+    Raises:
+        ValueError: If ``provider`` is not supported.
+    """
     provider = provider.lower()
 
     # Common kwargs for resilience & performance
@@ -105,6 +135,16 @@ class LLMFactory:
         timeout: float | None = None,
         max_retries: int | None = None,
     ) -> BaseChatModel:
+        """Return a (cached) chat model for ``provider``.
+
+        Args:
+            provider: One of groq, openai, gemini, self_hosted, openrouter (case-insensitive).
+            timeout: Per-request timeout in seconds, applied when not None.
+            max_retries: Provider-level network retries, applied when not None.
+
+        Raises:
+            ValueError: If the provider is unsupported.
+        """
         return _get_cached_client(
             provider,
             model_name,
@@ -115,4 +155,3 @@ class LLMFactory:
             timeout,
             max_retries,
         )
-

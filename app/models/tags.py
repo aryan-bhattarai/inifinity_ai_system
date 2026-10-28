@@ -1,3 +1,18 @@
+"""Semantic model for the classification tag attached to agent responses.
+
+Defines ``QueryTag`` with category, subcategory, intent, complexity, response type and the
+suggested chart type, plus ``to_display_dict`` that renders it with human-readable keys for a
+UI. It is a passive data holder with defaults for complexity ("Intermediate"), response type
+("KPI") and suggested chart ("None"); it performs no validation beyond pydantic typing.
+
+Depends on:
+    - ``pydantic``: ``BaseModel``.
+
+Used by:
+    - No importers found in ``app/``, ``tests/``, ``scripts/`` or ``streamlit_app.py`` other than
+      the re-export in ``app.models`` (package ``__init__``).
+"""
+
 from pydantic import BaseModel
 
 

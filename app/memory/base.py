@@ -1,3 +1,24 @@
+"""Abstract interface for short-term (per-thread) conversation memory.
+
+Defines ``ShortTermMemory``, the contract the agent graph relies on to load, save and clear the
+recent message history of one conversation thread. It is the only thing business logic should
+know about memory, which keeps the storage backend replaceable (Redis today). Implementations
+are responsible for pruning history to a window and for dropping bulky payloads.
+
+The thread id is opaque to this interface. Tenancy and isolation are enforced by how the id is
+built (see ``app.memory.thread_key``), not by the memory implementation.
+
+Depends on:
+    - ``abc`` and ``typing``: standard library only; no project imports.
+
+Used by:
+    - ``app.memory.redis_memory``: ``RedisShortTermMemory`` implements this interface.
+    - ``app.memory`` (package ``__init__``): re-exports it.
+
+Notes:
+    - Long-term memory must stay a separate abstraction; do not add it here.
+"""
+
 from abc import ABC, abstractmethod
 from typing import Any
 

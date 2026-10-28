@@ -1,4 +1,23 @@
-from datetime import datetime
+"""Intent classifier prompt that routes a question to a graph executor.
+
+Agent graph prompt layer. ``_CLASSIFIER_TEMPLATE`` instructs the classifier LLM to answer
+with a JSON object holding ``route``, ``is_answerable`` and ``suggested_chart``, with
+routing rules and few-shot examples. ``get_classifier_prompt`` formats the template with
+the anchor date. The JSON braces in the template are doubled because it is rendered with
+``str.format``.
+
+Depends on:
+    - ``app.services.copomis_data_service``: ``get_dynamic_anchor_date`` for today.
+
+Used by:
+    - ``app.prompts.agent_prompts``: re-exports ``get_classifier_prompt``.
+    - ``app.agent.nodes.intent_classifier_node``: obtains the prompt via ``agent_prompts``.
+
+Notes:
+    - The model output is untrusted: the classifier node must validate the route it parses.
+    - Route names must match the node names registered in the agent graph.
+"""
+
 from app.services.copomis_data_service import get_dynamic_anchor_date
 
 # --- Intent Classifier Prompt ---
@@ -46,6 +65,7 @@ User: "Who is our highest value depositor this month?"
 {{"route": "scope_guard", "is_answerable": false, "suggested_chart": "none"}}
 
 Output ONLY the JSON object. No explanation."""
+
 
 def get_classifier_prompt() -> str:
     """Returns the classifier system prompt with the dynamic anchor date injected."""

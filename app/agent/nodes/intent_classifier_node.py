@@ -1,3 +1,36 @@
+"""Intent classifier: pick the processing route for the user's question with a cheap LLM.
+
+Agent graph node after the security gate. Sync ``intent_classifier_node`` and async
+``async_intent_classifier_node`` send the classifier prompt plus ``user_input`` to a small
+model created by ``LLMFactory`` (provider, model and key come from settings; temperature 0)
+and parse its JSON reply (optionally wrapped in a Markdown code fence). The async variant
+also applies ``asyncio.wait_for`` with ``PRIMARY_LLM_TIMEOUT``. On ANY error (timeout, bad
+JSON, provider failure) the node fails soft to route ``balance_executor`` with
+``is_answerable`` True.
+
+State keys:
+    - Reads: ``user_input``.
+    - Writes: ``route``, ``is_answerable``, ``suggested_chart``. Returns an empty update when
+      ``user_input`` is empty.
+
+Depends on:
+    - ``app.agent.state``: ``AgentState``.
+    - ``app.config``: classifier provider, model, key, timeout and retry settings.
+    - ``app.llm.factory``: ``LLMFactory`` creates the provider client.
+    - ``app.prompts.agent_prompts``: ``get_classifier_prompt``.
+    - ``app.logger.console``: ``ConsoleLogger``.
+
+Used by:
+    - ``app.agent.graph``: registered as one ``RunnableLambda``; ``route_query`` reads
+      ``route``.
+    - ``tests/test_graph_async_sync.py``: patches ``_get_classifier_client``.
+
+Notes:
+    - The LLM reply is untrusted. The route is not validated here; ``route_query`` maps
+      unknown values to ``balance_executor``.
+    - ``is_answerable`` and ``suggested_chart`` come straight from the model output.
+"""
+
 import asyncio
 import json
 from typing import Any
@@ -26,6 +59,7 @@ def _parse_classifier_response(raw_content: str) -> dict[str, Any]:
 
 
 def _get_classifier_client():
+    """Create the classifier LLM client from settings (zero temperature, bounded timeout)."""
     return LLMFactory.create_client(
         provider=settings.CLASSIFIER_LLM_PROVIDER,
         model_name=settings.CLASSIFIER_LLM_MODEL,

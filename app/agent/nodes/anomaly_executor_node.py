@@ -1,3 +1,37 @@
+"""Anomaly executor node for the ``anomaly_executor`` route (sync and async variants).
+
+Agent graph node (LLM step). Builds the system prompt from ``get_anomaly_prompt`` plus the caller's
+branch context, binds the tools (anomalies, metric snapshot, balance trend, date info, account info, chart),
+and asks the primary LLM (via ``LLMService``, which handles provider fallback) for the next
+message. The reply may contain tool calls; this node never executes them. The ``_prepare_*``
+helper is shared by the sync and async entry points.
+
+State keys:
+    - Reads: ``messages`` (pruned to the last 2 human turns), ``user_context`` (branch scope
+      appended to the system prompt).
+    - Writes: ``messages`` (appends the single AI reply; the reducer is ``operator.add``).
+
+Data flow: entered from ``intent_classifier_node`` (route ``anomaly_executor``), from
+``date_resolver_node`` and from ``result_validator_node`` after tool results.
+Its output goes to ``tool_execution_node`` when the reply has tool calls, otherwise to
+``response_tagger_node``.
+
+Depends on:
+    - ``app.agent.state``: ``AgentState`` typing of the graph state.
+    - ``app.agent.utils``: ``prune_messages`` and ``format_branch_context``.
+    - ``app.llm.service``: ``LLMService`` provider-agnostic invoke/ainvoke with fallback.
+    - ``app.prompts.anomaly_prompt``: system prompt text.
+    - ``app.tools``: tool callables bound to the model (schemas only; run elsewhere).
+    - ``langchain_core``: message and ``RunnableConfig`` types.
+
+Used by:
+    - ``app.agent.graph``: registers the sync and async functions in one ``RunnableLambda``.
+
+Notes:
+    - The LLM output is untrusted; tool arguments are validated by the tools themselves.
+    - Branch enforcement relies on ``tool_execution_node`` passing ``user_context`` to tools.
+"""
+
 from typing import Any
 
 from langchain_core.messages import SystemMessage
@@ -21,20 +55,22 @@ logger = ConsoleLogger(name="LangGraph_nodes")
 
 
 def _prepare_anomaly_call(state: AgentState):
+    """Build the bound ``LLMService`` and the message list (system prompt + pruned history)."""
     messages = prune_messages(state.get("messages", []), num_turns=2)
     sys_prompt = SystemMessage(
-        content=get_anomaly_prompt()
-        + format_branch_context(state.get("user_context"))
+        content=get_anomaly_prompt() + format_branch_context(state.get("user_context"))
     )
     llm_service = LLMService()
-    llm_service.bind_tools([
-        get_anomalies,
-        get_metric_snapshot,
-        get_balance_trend,
-        get_date_info,
-        get_account_info,
-        generate_analytical_chart,
-    ])
+    llm_service.bind_tools(
+        [
+            get_anomalies,
+            get_metric_snapshot,
+            get_balance_trend,
+            get_date_info,
+            get_account_info,
+            generate_analytical_chart,
+        ]
+    )
     return llm_service, [sys_prompt] + list(messages)
 
 

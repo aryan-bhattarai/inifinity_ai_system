@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root { color-scheme: light; }
+body { margin: 0; }
+[hidden] { display: none !important; }
+</style>
+<title>Login Token Walkthrough</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: a sequence diagram over a two-column step card; tabs switch between happy path, attacks, and branch scope. */
+:root {
+  --bg: #F2F5F8;
+  --surface: #FFFFFF;
+  --ink: #13202C;
+  --muted: #566878;
+  --line: #D3DCE4;
+  --teal: #0E7C7B;
+  --teal-soft: #DCF0EF;
+  --amber: #A85F00;
+  --amber-soft: #FBEACB;
+  --ok: #1B7542;
+  --ok-soft: #DAF2E4;
+  --bad: #B42318;
+  --bad-soft: #FBE0DD;
+  --code-bg: #0F1B26;
+  --code-ink: #DCE8F2;
+  --code-dim: #7F96AB;
+  --f-display: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --f-body: 'IBM Plex Sans', 'Segoe UI', system-ui, sans-serif;
+  --f-mono: 'IBM Plex Mono', Consolas, 'Courier New', monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0B141C; --surface: #121E29; --ink: #E4ECF3; --muted: #93A5B6; --line: #24343F;
+    --teal: #4FD1C5; --teal-soft: #11323A; --amber: #F0B44C; --amber-soft: #3A2B10;
+    --ok: #58D08A; --ok-soft: #123423; --bad: #FF8A80; --bad-soft: #3D1B1A;
+    --code-bg: #07101A; --code-ink: #D5E3EF; --code-dim: #6F879B;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #0B141C; --surface: #121E29; --ink: #E4ECF3; --muted: #93A5B6; --line: #24343F;
+  --teal: #4FD1C5; --teal-soft: #11323A; --amber: #F0B44C; --amber-soft: #3A2B10;
+  --ok: #58D08A; --ok-soft: #123423; --bad: #FF8A80; --bad-soft: #3D1B1A;
+  --code-bg: #07101A; --code-ink: #D5E3EF; --code-dim: #6F879B;
+  color-scheme: dark;
+}
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--f-body); font-size: 15px; line-height: 1.55;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 64px;
+}
+* { box-sizing: border-box; }
+.wrap { max-width: 1040px; margin: 0 auto; display: flex; flex-direction: column; gap: 22px; }
+.eyebrow { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--teal); font-weight: 600; margin: 0 0 6px; }
+h1 { font-family: var(--f-display); font-size: clamp(28px, 5vw, 42px); line-height: 1.1; margin: 0 0 10px; text-wrap: balance; letter-spacing: -.01em; }
+h2 { font-family: var(--f-display); font-size: 21px; margin: 0 0 6px; text-wrap: balance; }
+h3 { font-family: var(--f-display); font-size: 17px; margin: 0 0 4px; }
+.lede { max-width: 66ch; color: var(--muted); margin: 0; }
+p { margin: 0 0 10px; }
+code, pre, .mono { font-family: var(--f-mono); }
+:not(pre) > code { font-size: .88em; background: var(--teal-soft); color: var(--ink); padding: 1px 5px; border-radius: 4px; }
+
+.tabs { display: flex; gap: 6px; flex-wrap: wrap; border-bottom: 1px solid var(--line); }
+.tab { font: 600 14px var(--f-body); color: var(--muted); background: none; border: 0; border-bottom: 3px solid transparent; padding: 10px 14px; cursor: pointer; margin-bottom: -1px; }
+.tab[aria-selected="true"] { color: var(--ink); border-bottom-color: var(--teal); }
+.tab:hover { color: var(--ink); }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--teal); outline-offset: 2px; }
+
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.seg button { font: 500 13px var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+
+figure.diagram { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 12px 8px 10px; }
+.scroll { overflow-x: auto; }
+svg#seq { display: block; width: 100%; min-width: 660px; height: auto; color: var(--ink); }
+figcaption { font-size: 13px; color: var(--muted); padding: 8px 10px 0; }
+
+.actor { fill: var(--surface); stroke: var(--ink); stroke-width: 1.4; }
+.actor-name { font: 600 13px var(--f-body); fill: var(--ink); text-anchor: middle; }
+.actor-sub { font: 400 11px var(--f-body); fill: var(--muted); text-anchor: middle; }
+.life { stroke: var(--line); stroke-width: 1.4; stroke-dasharray: 4 5; }
+.hold rect { fill: var(--amber-soft); stroke: var(--amber); stroke-width: 1.2; }
+.hold text { font: 600 11px var(--f-body); fill: var(--amber); text-anchor: middle; }
+.band { fill: var(--teal-soft); }
+.step { cursor: pointer; transition: opacity .25s; }
+.step.future { opacity: .3; }
+.step .ln { fill: none; stroke: var(--muted); stroke-width: 1.5; }
+.step.cur .ln { stroke-width: 2.6; }
+.step.cur.k-msg .ln { stroke: var(--teal); }
+.step.k-token .ln { stroke: var(--amber); }
+.step.k-block .ln { stroke: var(--bad); }
+.step.k-guard .ln { stroke: var(--ok); }
+.lbl { font: 500 12px var(--f-body); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 4px; stroke-linejoin: round; }
+.step.cur .lbl { stroke: var(--teal-soft); font-weight: 600; }
+.nb circle { fill: var(--surface); stroke: var(--muted); stroke-width: 1.4; }
+.nb text { font: 600 11px var(--f-body); fill: var(--ink); text-anchor: middle; }
+.step.cur .nb circle { fill: var(--teal); stroke: var(--teal); }
+.step.cur .nb text { fill: var(--bg); }
+.step.k-token .nb circle { stroke: var(--amber); }
+.step.k-block .nb circle { stroke: var(--bad); }
+.step.k-guard .nb circle { stroke: var(--ok); }
+.mk-muted { fill: var(--muted); } .mk-teal { fill: var(--teal); } .mk-amber { fill: var(--amber); } .mk-bad { fill: var(--bad); } .mk-ok { fill: var(--ok); }
+
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.btn { font: 600 14px var(--f-body); border-radius: 8px; padding: 8px 16px; cursor: pointer; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.btn.primary { background: var(--teal); border-color: var(--teal); color: var(--bg); }
+.btn:disabled { opacity: .4; cursor: default; }
+.chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; flex: 1; min-width: 0; }
+.chip { flex: none; font: 500 12.5px var(--f-body); color: var(--muted); background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 4px 11px; cursor: pointer; white-space: nowrap; }
+.chip.on { color: var(--bg); background: var(--teal); border-color: var(--teal); }
+.chip.done { color: var(--ink); }
+
+.tok { display: flex; align-items: center; gap: 10px; background: var(--amber-soft); border: 1px solid var(--amber); border-radius: 10px; padding: 9px 14px; font-size: 14px; }
+.tok .k { flex: none; font: 600 11px var(--f-body); letter-spacing: .1em; text-transform: uppercase; color: var(--amber); }
+.tok.none { background: var(--surface); border-color: var(--line); }
+.tok.none .k { color: var(--muted); }
+
+.card { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
+.card .meta { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin-bottom: 4px; }
+.route { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 13px; margin-bottom: 12px; color: var(--muted); }
+.route b { color: var(--ink); font-weight: 600; background: var(--bg); border: 1px solid var(--line); padding: 1px 8px; border-radius: 6px; }
+pre { margin: 0 0 12px; background: var(--code-bg); color: var(--code-ink); border-radius: 8px; padding: 12px 14px; font-size: 12.5px; line-height: 1.6; overflow-x: auto; white-space: pre; }
+pre .dim { color: var(--code-dim); }
+pre .tk { color: #F0B44C; }
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+.checks li { display: flex; gap: 10px; align-items: baseline; font-size: 13.5px; }
+.pill { flex: none; font: 600 10.5px var(--f-body); letter-spacing: .08em; padding: 2px 7px; border-radius: 5px; min-width: 44px; text-align: center; }
+.pill.pass { background: var(--ok-soft); color: var(--ok); }
+.pill.fail { background: var(--bad-soft); color: var(--bad); }
+.pill.info { background: var(--teal-soft); color: var(--teal); }
+.label-sm { font-size: 12px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+
+.panel-box { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 20px; }
+.grid2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 20px; }
+.field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 10px; }
+.field label { font-size: 12px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.field input, .field select { font: 400 14px var(--f-body); color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 7px; padding: 8px 10px; width: 100%; }
+.field input:disabled { opacity: .8; }
+.result { border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-top: 10px; }
+.result.ok { background: var(--ok-soft); color: var(--ink); border: 1px solid var(--ok); }
+.result.bad { background: var(--bad-soft); color: var(--ink); border: 1px solid var(--bad); }
+.result.idle { background: var(--bg); border: 1px dashed var(--line); color: var(--muted); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+th { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; }
+tr.hidden-row td { color: var(--muted); }
+tr.total td { font-weight: 600; border-bottom: 0; }
+.tbl-wrap { overflow-x: auto; }
+
+.tokenbox { font-family: var(--f-mono); font-size: 12.5px; line-height: 1.7; background: var(--code-bg); border-radius: 8px; padding: 12px 14px; word-break: break-all; color: var(--code-ink); }
+.tokenbox .h { color: #7CC4FF; } .tokenbox .p { color: #F0B44C; } .tokenbox .s { color: #7EE0A1; } .tokenbox .dot { color: var(--code-dim); }
+.chg { background: rgba(255, 138, 128, .25); border-radius: 3px; padding: 0 2px; }
+.btnrow { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+
+dl.gloss { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; margin: 0; font-size: 14px; }
+dl.gloss dt { font-weight: 600; font-family: var(--f-mono); font-size: 13px; }
+dl.gloss dd { margin: 0; color: var(--muted); }
+ul.q { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; }
+.note { font-size: 12.5px; color: var(--muted); }
+
+@media (max-width: 760px) {
+  .card, .grid2 { grid-template-columns: minmax(0, 1fr); }
+  dl.gloss { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  dl.gloss dd { margin-bottom: 8px; }
+}
+@media (prefers-reduced-motion: reduce) { .step { transition: none; } }
+</style>
+
+<main class="wrap">
+  <header>
+    <p class="eyebrow">INFINITY API &middot; sign-in and tenant isolation</p>
+    <h1>How the login token travels</h1>
+    <p class="lede">One manager signs in, asks a question and gets an answer. Step through it to see where the tokens are made, who holds them, how a session is renewed, and what each part of the system checks. Then try to break it.</p>
+  </header>
+
+  <div class="tabs" role="tablist" aria-label="Walkthrough sections">
+    <button class="tab" role="tab" id="t-walk" aria-selected="true" aria-controls="p-walk">1. Sign in and ask</button>
+    <button class="tab" role="tab" id="t-atk" aria-selected="false" aria-controls="p-walk">2. Attacks that fail</button>
+    <button class="tab" role="tab" id="t-scope" aria-selected="false" aria-controls="p-scope">3. Head office vs branch</button>
+    <button class="tab" role="tab" id="t-renew" aria-selected="false" aria-controls="p-walk">4. Token expires</button>
+  </div>
+
+  <section id="p-walk" role="tabpanel" style="display:flex;flex-direction:column;gap:14px">
+    <div class="seg" id="seg" hidden></div>
+    <figure class="diagram">
+      <div class="scroll"><svg id="seq" role="img" aria-label="Sequence diagram of the sign-in and question flow"></svg></div>
+      <figcaption id="figcap"></figcaption>
+    </figure>
+    <div class="controls">
+      <button class="btn" id="back">Back</button>
+      <button class="btn primary" id="next">Next step</button>
+      <button class="btn" id="play">Auto-play</button>
+      <nav class="chips" id="chips" aria-label="Steps"></nav>
+    </div>
+    <div class="tok" id="tokbar"></div>
+    <article class="card" id="card" aria-live="polite"></article>
+  </section>
+
+  <section id="p-scope" role="tabpanel" hidden>
+    <div class="panel-box">
+      <h2>Same login form, different reach</h2>
+      <p class="lede" style="margin-bottom:14px">Pick a person, sign in, then ask for deposits. What comes back depends on the scope inside the token. The branch typed on the form is a request. The server checks it against the person's rights and never lets it widen them.</p>
+      <div class="seg" id="persona">
+        <button data-p="sita" aria-pressed="true">Sita, head office</button>
+        <button data-p="ram" aria-pressed="false">Ram, branch BR-014</button>
+      </div>
+      <div class="grid2">
+        <div>
+          <p class="label-sm">Login form</p>
+          <div class="field"><label for="f-client">Client id</label><input id="f-client" value="himal-bank" disabled></div>
+          <div class="field"><label for="f-user">Username</label><input id="f-user" disabled></div>
+          <div class="field"><label for="f-pass">Password</label><input id="f-pass" type="password" value="password" disabled></div>
+          <div class="field"><label for="f-branch">Branch id</label><select id="f-branch"></select></div>
+          <div class="btnrow"><button class="btn primary" id="signin">Sign in</button></div>
+          <div class="result idle" id="signres">Not signed in.</div>
+          <p class="label-sm" style="margin-top:16px">Claims the server put in the token</p>
+          <pre id="claims" style="margin-bottom:0">(no token yet)</pre>
+        </div>
+        <div>
+          <p class="label-sm">Ask: total deposits</p>
+          <div class="field"><label for="f-ask">Which branch?</label><select id="f-ask"></select></div>
+          <div class="btnrow"><button class="btn primary" id="ask" disabled>Ask</button></div>
+          <div class="result idle" id="askres">Sign in first.</div>
+          <div class="tbl-wrap" style="margin-top:12px"><table id="tbl"></table></div>
+          <p class="note" style="margin-top:8px">Figures are made up for illustration (Rs. crore).</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel-box" aria-labelledby="lab-h">
+    <h2 id="lab-h">Inspect and tamper with a token</h2>
+    <p class="lede" style="margin-bottom:14px">This token belongs to Priya, a branch manager at Himal Bank. Anyone can read what is inside. Change a value as an attacker would, then send it to the API.</p>
+    <div class="grid2">
+      <div>
+        <p class="label-sm">The token as sent</p>
+        <div class="tokenbox" id="tokview"></div>
+        <p class="label-sm" style="margin-top:14px">Payload after decoding</p>
+        <pre id="decoded" style="margin-bottom:0"></pre>
+      </div>
+      <div>
+        <p class="label-sm">Edit the payload as an attacker</p>
+        <div class="field"><label for="e-tid">tid (which bank)</label>
+          <select id="e-tid"><option>himal-bank</option><option>sunrise-coop</option></select></div>
+        <div class="field"><label for="e-role">role</label>
+          <select id="e-role"><option>BRANCH_MANAGER</option><option>HEAD_OFFICE</option></select></div>
+        <div class="btnrow">
+          <button class="btn primary" id="lab-send">Send to API</button>
+          <button class="btn" id="lab-resign">Re-sign with my own key</button>
+          <button class="btn" id="lab-reset">Reset</button>
+        </div>
+        <div class="result idle" id="labres">Change a value, then press Send.</div>
+        <p class="note" style="margin-top:10px">Illustration only. The signature here is a toy checksum so you can watch it break. Real tokens use RS256 or ES256 with a key kept in a vault.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="panel-box">
+    <h2>Words used on this page</h2>
+    <dl class="gloss">
+      <dt>client / tenant</dt><dd>One bank or co-operative that uses INFINITY. About 500 of them.</dd>
+      <dt>token</dt><dd>A short text string the API hands out after a successful login. The app sends it back on every request to prove who is calling.</dd>
+      <dt>claim</dt><dd>One fact stored inside the token, such as the person, their client, their role.</dd>
+      <dt>tid</dt><dd>The claim that names the client. All data access is chosen from this value, never from the request body.</dd>
+      <dt>refresh token</dt><dd>A second, longer-lived token used only to get a new access token without the password. It works once, and the server keeps only its hash.</dd>
+      <dt>signature</dt><dd>The last part of the token, made with a private key only the API holds. Changing any claim breaks it.</dd>
+      <dt>scope</dt><dd>Which branches the person may see: all of them, or one.</dd>
+    </dl>
+  </section>
+
+  <section class="panel-box">
+    <h2>Still to decide with your senior</h2>
+    <ul class="q">
+      <li>Do banks sign in through their own single sign-on, or does INFINITY store the passwords? Steps 2 and 3 change if it is single sign-on.</li>
+      <li>Is the branch on the login form a choice the user makes, or is it taken from their rights?</li>
+      <li>Are the lifetimes right? The page assumes 15 minutes for the access token, 1 hour of inactivity for a refresh token and 12 hours as the longest session.</li>
+      <li>Where does the frontend keep the tokens? In memory is the safest; a page reload then needs the refresh token, so an HttpOnly cookie is the usual alternative.</li>
+    </ul>
+  </section>
+</main>
+
+<script>
+(function () {
+  var $ = function (s, r) { return (r || document).querySelector(s); };
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+
+  var ACTORS = [
+    { name: "Manager's app", sub: 'browser or frontend' },
+    { name: 'INFINITY API', sub: 'sign-in and chat' },
+    { name: 'Control DB', sub: 'clients, users, rights' },
+    { name: 'Bank data', sub: "one client's figures" }
+  ];
+  var XS = [95, 285, 475, 665];
+  var RENEW_ACTORS = [
+    { name: "Manager's app", sub: 'browser or frontend' },
+    { name: 'INFINITY API', sub: 'sign-in and chat' },
+    { name: 'Session store', sub: 'Redis, tokens as hashes' },
+    { name: 'Control DB', sub: 'clients, users, rights' }
+  ];
+
+  /* ---------- scenarios ---------- */
+  var SCN = {
+    flow: {
+      cap: 'Time runs downward. The amber tag marks who holds the token at each step. Click any arrow to jump to it.',
+      steps: [
+        { f: 0, t: 1, label: 'POST /v1/auth/login', short: 'Sign in', kind: 'msg', holders: [],
+          title: 'The manager signs in',
+          body: '<p>The login form sends four values. This is the only request where the caller names the client, because the same username can exist at many banks.</p><p>Nothing in this request is trusted yet. It is only a claim that the API still has to check.</p>',
+          code: 'POST /v1/auth/login\n\n{\n  "client_id": "himal-bank",\n  "username": "sita.sharma",\n  "password": "&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;",\n  "branch_id": "HO-001"\n}',
+          checks: [{ s: 'info', t: 'Sent over HTTPS only. The password is never logged or stored.' }, { s: 'info', t: 'The client is accepted here and nowhere after this.' }],
+          tok: 'No token exists yet.' },
+        { f: 1, t: 2, label: 'find client and user', short: 'Look up', kind: 'msg', holders: [],
+          title: 'The API looks the person up',
+          body: '<p>The API asks the control database about the pair <code>(client, username)</code>. The username alone is not enough, because user 0093 at one bank is a different person from user 0093 at another.</p>',
+          code: 'SELECT user_id, password_hash, status, role\nFROM   app_user\nWHERE  client_id = @client_id      -- himal-bank\nAND    username  = @username;      -- sita.sharma\n\nSELECT branch_code FROM user_rights\nWHERE  user_id = @user_id;',
+          checks: [{ s: 'info', t: 'Always the pair, never the username alone.' }],
+          tok: 'No token exists yet.' },
+        { f: 2, t: 1, label: 'hash, status, rights', short: 'Decide', kind: 'msg', holders: [],
+          title: 'The API decides whether to let her in',
+          body: '<p>The control database returns the stored password hash, whether the account is active, her role and the branches her rights cover. The API runs every check below. Only if all pass does it go on to make a token.</p>',
+          code: '{\n  "status": "active",\n  "role": "HEAD_OFFICE",\n  "rights": "ALL_BRANCHES"\n}',
+          checks: [{ s: 'pass', t: 'Client himal-bank exists and is active' }, { s: 'pass', t: 'Password matches the stored hash' }, { s: 'pass', t: 'Account status is active' }, { s: 'pass', t: 'Branch HO-001 typed on the form is inside her rights' }],
+          tok: 'No token yet. Checks are running.' },
+        { f: 1, t: 1, label: 'sign the token', short: 'Sign token', kind: 'token', holders: [1],
+          title: 'The token is created, inside the API',
+          body: '<p>This is where the token comes from. The API writes the claims, then signs them with a private key held in the secrets vault. The app, the bank database and the user never see that key.</p><p>Anyone can read the claims. Nobody without the key can change them without breaking the signature. The client is stored as <code>tid</code>, taken from the database row and not from anything the user typed later.</p>',
+          code: '{\n  "iss": "infinity-api",\n  "aud": "infinity-chat",\n  "sub": "sita.sharma",\n  "tid": "himal-bank",\n  "role": "HEAD_OFFICE",\n  "scope": "ALL",\n  "br": "HO-001",\n  "iat": 1793180400,\n  "exp": 1793181300,   <span class="dim">// 15 minutes</span>\n  "jti": "b7e1c0d2"\n}',
+          checks: [{ s: 'info', t: 'Signed with a private key. It never leaves the API.' }, { s: 'info', t: 'Short life limits the damage if a token leaks.' }],
+          tok: 'Being created inside the API.' },
+        { f: 1, t: 0, label: 'access + refresh token', short: 'Receive', kind: 'token', holders: [0],
+          title: 'Two tokens go back to the app',
+          body: '<p>The login response carries an <b>access token</b> that lives 15 minutes and a <b>refresh token</b> that lets the app get a new access token later without the password. The app keeps both in memory and never displays them.</p><p>The API keeps no copy of the access token, so it stays stateless. For the refresh token it stores only a hash in Redis, so a database leak cannot be used to impersonate anyone.</p>',
+          code: '200 OK\n\n{\n  "access_token": "<span class="tk">eyJhbGciOiJIUzI1NiJ9...</span>",\n  "expires_in": 900,\n  "refresh_token": "<span class="tk">mWc0Qm1k...</span>",\n  "refresh_expires_in": 3600,\n  "client_id": "himal-bank",\n  "scope": "ALL"\n}',
+          checks: [{ s: 'info', t: 'Only the app holds the tokens from here on.' }, { s: 'info', t: 'Redis stores sha256(refresh token), never the token itself.' }],
+          tok: 'Delivered. The app holds both. The API keeps no access token and only a hash of the refresh token.' },
+        { f: 0, t: 1, label: 'chat + Bearer token', short: 'Ask', kind: 'token', holders: [0, 1],
+          title: 'She asks a question, with the token in the header',
+          body: '<p>The token travels in the <code>Authorization</code> header on every request. The body carries only the business data, which is the question. There is no client id and no branch id in the body, so there is nothing for an attacker to swap.</p>',
+          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">eyJhbGciOiJSUzI1NiJ9...</span>\nContent-Type: application/json\n\n{ "message": "What are our total deposits today?" }',
+          checks: [{ s: 'info', t: 'Header, not body: bodies get logged and GET requests have none.' }],
+          tok: 'Sent by the app in the Authorization header.' },
+        { f: 1, t: 1, label: 'verify the token', short: 'Verify', kind: 'msg', holders: [0, 1],
+          title: 'The API verifies the token before doing anything',
+          body: '<p>The API checks the signature with its key and reads the claims. No database call is needed, so this takes microseconds. From the verified claims it builds the request context: tenant, user, scope. Every later step uses that context.</p>',
+          code: 'request.tenant = "himal-bank"   <span class="dim">// from tid</span>\nrequest.user   = "sita.sharma"  <span class="dim">// from sub</span>\nrequest.scope  = "ALL"          <span class="dim">// from scope</span>',
+          checks: [{ s: 'pass', t: 'Signature matches' }, { s: 'pass', t: 'Not expired (exp)' }, { s: 'pass', t: 'Issuer and audience match' }, { s: 'pass', t: 'Client himal-bank is still active' }],
+          tok: 'The API checks it for this request, then forgets it.' },
+        { f: 1, t: 3, label: 'query as himal-bank', short: 'Query', kind: 'msg', holders: [0],
+          title: 'The API queries the data for that tenant only',
+          body: '<p>The API picks the data source from <code>request.tenant</code>. It tells the database which tenant and scope this connection acts for. The token itself is not forwarded: the database learns only the tenant id.</p><p>The database then adds the tenant filter on its own. See the third attack for why that matters.</p>',
+          code: "EXEC sp_set_session_context 'tenant_id', 'himal-bank';\nEXEC sp_set_session_context 'scope', 'ALL';\n\nSELECT SUM(metric_value)\nFROM   vw_MetricSnapshot\nWHERE  metric_name = 'Total Deposits'\nAND    date_ad = @date_ad;\n<span class=\"dim\">-- policy adds: AND tenant_id = SESSION_CONTEXT('tenant_id')</span>",
+          checks: [{ s: 'pass', t: 'Values are bound parameters, never glued into the SQL' }, { s: 'info', t: 'The bank database never sees the token.' }],
+          tok: 'Not forwarded. The database gets only the tenant id.' },
+        { f: 3, t: 1, label: 'rows of himal-bank', short: 'Rows', kind: 'msg', holders: [0],
+          title: 'Only that tenant’s rows come back',
+          body: '<p>Rows from other clients are filtered out at the database, so they never reach the API process at all.</p>',
+          code: '[ { "metric": "Total Deposits",\n    "value": 912.4,\n    "branches": 5 } ]',
+          checks: [{ s: 'pass', t: 'Every row carries tenant_id = himal-bank' }],
+          tok: 'Still only in the app.' },
+        { f: 1, t: 0, label: 'answer (stream)', short: 'Answer', kind: 'msg', holders: [0],
+          title: 'The answer streams back',
+          body: '<p>The API writes the answer to the app and records an audit entry with the tenant, user, question and cost. The same tenant id is used for the audit row, the cache key and the memory key, so nothing is shared between clients.</p>',
+          code: 'event: token\ndata: { "text": "Total deposits across all branches are Rs. 912.4 crore." }\n\nevent: done',
+          checks: [{ s: 'pass', t: 'Audit row: tenant, user, scope, latency, tokens' }],
+          tok: 'Still only in the app. It expires in about 15 minutes.' }
+      ]
+    },
+
+    renew: {
+      actors: RENEW_ACTORS,
+      cap: 'The access token ran out after 15 minutes. The refresh token buys a new pair without the password. Each refresh token works once.',
+      steps: [
+        { f: 0, t: 1, label: 'chat, expired token', short: 'Ask', kind: 'msg', holders: [0],
+          title: 'The manager asks a question 16 minutes after signing in',
+          body: '<p>The app still holds the access token from the login, but it is past its <code>exp</code> time.</p>',
+          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">eyJhbGciOiJIUzI1NiJ9... (expired)</span>',
+          checks: [{ s: 'info', t: 'Access tokens live 15 minutes (ACCESS_TOKEN_TTL_SECONDS).' }],
+          tok: 'The app holds an expired access token and a refresh token.' },
+        { f: 1, t: 1, label: 'exp is in the past', short: 'Expired', kind: 'block', holders: [0],
+          title: 'The API rejects the expired token',
+          body: '<p>Verification is stateless. The API only compares <code>exp</code> with the clock after checking the signature.</p>',
+          code: 'exp = 1793180400 + 900\nnow > exp  ->  reject',
+          checks: [{ s: 'pass', t: 'Signature is valid' }, { s: 'fail', t: 'Token has expired' }],
+          tok: 'Rejected as expired.' },
+        { f: 1, t: 0, label: '401 Unauthorized', short: '401', kind: 'block', holders: [0],
+          title: 'The app learns it must renew',
+          body: '<p>A 401 tells the app to call the refresh endpoint, not to show the login form. The user notices nothing.</p>',
+          code: '401 Unauthorized\nWWW-Authenticate: Bearer',
+          checks: [{ s: 'info', t: 'The question is sent again after the renewal.' }],
+          tok: 'The app still holds its refresh token.' },
+        { f: 0, t: 1, label: 'POST /refresh + refresh token', short: 'Refresh', kind: 'token', holders: [0, 1],
+          title: 'The app sends the refresh token',
+          body: '<p>The refresh token goes in the request body. No <code>Authorization</code> header is needed because the access token is already useless.</p>',
+          code: 'POST /api/auth/refresh\nContent-Type: application/json\n\n{ "refresh_token": "<span class="tk">mWc0Qm1k...</span>" }',
+          checks: [{ s: 'info', t: 'Use over HTTPS only.' }],
+          tok: 'Sent in the request body.' },
+        { f: 1, t: 2, label: 'look up sha256(token)', short: 'Look up', kind: 'msg', holders: [0],
+          title: 'The API finds the session by the hash of the token',
+          body: '<p>Redis holds only hashes. The API hashes what it received and reads the session that belongs to it: which client, which username, which branch narrowing, when the session began. This read does not use the token up yet.</p>',
+          code: 'GET auth:refresh:<sha256 of token>\n-> { client_id: "himal-bank", username: "sita.sharma",\n     requested_branch: null, session_started_at: ... }',
+          checks: [{ s: 'pass', t: 'Token exists and was not revoked' }, { s: 'pass', t: 'Session is younger than 12 hours (REFRESH_SESSION_MAX_SECONDS)' }],
+          tok: 'The API sees only a hash of the refresh token.' },
+        { f: 2, t: 1, label: 'session found', short: 'Found', kind: 'msg', holders: [0],
+          title: 'The session is valid so far',
+          body: '<p>If the hash had been unknown, expired or revoked, the answer would be a plain 401 and nothing else would happen.</p>',
+          code: '{ "family": "9f2c...", "client_id": "himal-bank", "username": "sita.sharma" }',
+          checks: [{ s: 'info', t: 'One login = one session family.' }],
+          tok: 'Unchanged.' },
+        { f: 1, t: 3, label: 'is this user still allowed?', short: 'Re-check', kind: 'msg', holders: [0],
+          title: 'The API asks the control database again',
+          body: '<p>Rights can change during a day. Every renewal re-reads the client and the user, so a deactivated account or a removed branch stops working within one renewal.</p>',
+          code: 'SELECT is_active FROM control.client WHERE client_id = @client;\nSELECT ... FROM control.app_user WHERE client_id = @client AND username = @user;\nSELECT branch_code FROM control.user_branch_right ...',
+          checks: [{ s: 'info', t: 'If this lookup is down, the refresh token is not used up. The app can retry.' }],
+          tok: 'Unchanged.' },
+        { f: 3, t: 1, label: 'active, current rights', short: 'Rights', kind: 'msg', holders: [0],
+          title: 'The control database confirms the user',
+          body: '<p>The API builds the new identity from the current rights. A login that was narrowed to one branch stays narrowed, and it can never widen.</p>',
+          code: '{ "is_active": true, "all_branches": true }',
+          checks: [{ s: 'pass', t: 'Client is active' }, { s: 'pass', t: 'User is active' }, { s: 'pass', t: 'Requested branch is still within rights' }],
+          tok: 'Unchanged.' },
+        { f: 1, t: 2, label: 'use up old, store new', short: 'Rotate', kind: 'token', holders: [0],
+          title: 'The old refresh token is used up and a new one is stored',
+          body: '<p>The old hash is deleted in one atomic step and remembered as used. The new refresh token joins the same session family, and its life is capped so it can never outlast the 12-hour session limit.</p>',
+          code: 'GETDEL auth:refresh:<old hash>\nSET auth:refresh_used:<old hash> = family\nSET auth:refresh:<new hash> = session  EX 3600',
+          checks: [{ s: 'pass', t: 'Old token can never be used again' }],
+          tok: 'The old refresh token is dead. A new one exists.' },
+        { f: 1, t: 0, label: 'new access + new refresh', short: 'New pair', kind: 'token', holders: [0],
+          title: 'The app gets a fresh pair',
+          body: '<p>The app replaces both tokens in memory and repeats the question. The conversation memory did not depend on any token, so the chat continues where it was.</p>',
+          code: '200 OK\n{ "access_token": "<span class="tk">eyJ...(new)</span>", "expires_in": 900,\n  "refresh_token": "<span class="tk">Zk3p...(new)</span>", "refresh_expires_in": 3600 }',
+          checks: [{ s: 'pass', t: 'Same user, same client, rights as they are now' }],
+          tok: 'The app holds a new pair. The old refresh token no longer works.' }
+      ]
+    },
+
+    atk4: {
+      actors: RENEW_ACTORS,
+      cap: 'An old refresh token is replayed. The API treats it as theft and ends the whole session, including the new token.',
+      steps: [
+        { f: 0, t: 1, label: 'POST /refresh, old token', short: 'Replay', kind: 'msg', holders: [0],
+          title: 'Someone sends a refresh token that was already used',
+          body: '<p>Suppose an attacker copied a refresh token earlier. The real user already renewed with it, so it was replaced by a new one. The attacker now tries the copy.</p>',
+          code: 'POST /api/auth/refresh\n{ "refresh_token": "<span class="tk">(already used)</span>" }',
+          checks: [{ s: 'info', t: 'The attacker holds a genuine but used-up token.' }],
+          tok: 'A used-up refresh token is being replayed.' },
+        { f: 1, t: 2, label: 'is the hash live?', short: 'Look up', kind: 'msg', holders: [0],
+          title: 'The API looks for the token',
+          body: '<p>The live entry was deleted when the token was rotated, so nothing is found.</p>',
+          code: 'GET auth:refresh:<hash>  ->  (nil)',
+          checks: [{ s: 'fail', t: 'No live token with this hash' }],
+          tok: 'Not found as a live token.' },
+        { f: 2, t: 1, label: 'but used before', short: 'Used', kind: 'block', holders: [0],
+          title: 'The store remembers it was used',
+          body: '<p>A marker is kept for each used token until the session limit. A used token coming back means two parties hold it.</p>',
+          code: 'GET auth:refresh_used:<hash>  ->  family 9f2c...',
+          checks: [{ s: 'fail', t: 'Token was already used' }],
+          tok: 'Flagged as replayed.' },
+        { f: 1, t: 2, label: 'revoke the whole session', short: 'Revoke', kind: 'block', holders: [0],
+          title: 'The whole session family is revoked',
+          body: '<p>The API cannot tell the thief from the real user, so it ends the session for both. The newest refresh token of that session stops working too.</p>',
+          code: 'SET auth:refresh_revoked:9f2c... = 1',
+          checks: [{ s: 'pass', t: 'Every refresh token of this login is now dead' }],
+          tok: 'The session family is revoked.' },
+        { f: 1, t: 0, label: '401 Unauthorized', short: '401', kind: 'block', holders: [0],
+          title: 'Both parties must sign in again with the password',
+          body: '<p>The attacker has no password and gets nothing. The real user is asked to sign in once. Access tokens already issued still work until they expire, at most 15 minutes.</p>',
+          code: '401 Unauthorized\n{ "detail": "Session expired" }',
+          checks: [{ s: 'pass', t: 'Attacker is locked out' }, { s: 'info', t: 'Short access tokens limit the damage window.' }],
+          tok: 'Nothing usable remains.' }
+      ]
+    },
+
+    atk1: {
+      cap: 'Priya (Himal Bank) names another bank in the request. The API ignores what she claims and uses the token.',
+      steps: [
+        { f: 0, t: 1, label: 'chat, claims sunrise-coop', short: 'Request', kind: 'msg', holders: [0],
+          title: 'A Himal Bank user names another bank',
+          body: '<p>Priya signs in normally and gets a valid Himal Bank token. She then sends a chat request and adds a header, hoping the API will switch banks for her. A body field or URL segment would be the same attempt.</p>',
+          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">(her real himal-bank token)</span>\nX-Client-Id: sunrise-coop\n\n{ "message": "Total deposits today?" }',
+          checks: [{ s: 'info', t: 'The token is genuine. The extra header is the attack.' }],
+          tok: 'Held by the app, and sent with the request.' },
+        { f: 1, t: 1, label: 'tid in token ≠ header', short: 'Compare', kind: 'block', holders: [0],
+          title: 'The API trusts the token, not the request',
+          body: '<p>The API reads the tenant from the verified token: <code>himal-bank</code>. The request claims <code>sunrise-coop</code>. They differ, so the request stops here, before any database is touched. The claimed value is never used to pick a data source.</p>',
+          code: 'token.tid        = "himal-bank"\nrequest header   = "sunrise-coop"\n<span class="dim">mismatch -> reject</span>',
+          checks: [{ s: 'pass', t: 'Signature is valid' }, { s: 'pass', t: 'Tenant taken from the token: himal-bank' }, { s: 'fail', t: 'Tenant named in the request does not match the token' }],
+          tok: 'Verified, then the request is rejected.' },
+        { f: 1, t: 0, label: '403 Forbidden', short: 'Rejected', kind: 'block', holders: [0],
+          title: 'She gets a plain 403 and security gets an alert',
+          body: '<p>The response says nothing about the other bank. The attempt is written to the audit log with her real tenant and user, so repeated tries can raise an alarm.</p>',
+          code: '403 Forbidden\n{ "error": "forbidden" }\n\n<span class="dim">audit: tenant=himal-bank user=priya.k\n       attempted=sunrise-coop route=/v1/chat/stream</span>',
+          checks: [{ s: 'pass', t: 'No query ran' }, { s: 'pass', t: 'Attempt logged with the true tenant' }],
+          tok: 'Unchanged. Still only in the app.' }
+      ]
+    },
+
+    atk2: {
+      cap: 'Priya edits the tid inside her token. The signature no longer matches, so the API rejects it.',
+      steps: [
+        { f: 0, t: 1, label: 'chat, edited token', short: 'Request', kind: 'msg', holders: [0],
+          title: 'She edits the token itself',
+          body: '<p>The payload of a token is only base64 text, so anyone can decode it, change <code>tid</code> to <code>sunrise-coop</code> and encode it again. She sends the edited token. The signature part is still the old one.</p><p>You can try this yourself in the token lab at the bottom of the page.</p>',
+          code: 'Authorization: Bearer header.<span class="tk">payload-with-tid=sunrise-coop</span>.<span class="dim">old-signature</span>',
+          checks: [{ s: 'info', t: 'Payload changed, signature unchanged.' }],
+          tok: 'An edited copy is being sent.' },
+        { f: 1, t: 1, label: 'recompute the signature', short: 'Verify', kind: 'block', holders: [0],
+          title: 'The signature no longer matches',
+          body: '<p>The API signs the received header and payload with its key and compares the result to the signature in the token. Her edit changed the payload, so the two differ. She cannot produce a matching signature without the private key.</p>',
+          code: 'expected = sign(header + "." + payload, PRIVATE_KEY)\nreceived = token.signature\n<span class="dim">expected != received -> reject</span>',
+          checks: [{ s: 'fail', t: 'Signature does not match the payload' }],
+          tok: 'Rejected as forged.' },
+        { f: 1, t: 0, label: '401 Unauthorized', short: 'Rejected', kind: 'block', holders: [0],
+          title: 'A 401, and the claims are never read',
+          body: '<p>Because verification failed, the API never trusts any claim inside the token, including the edited <code>tid</code>.</p>',
+          code: '401 Unauthorized\n{ "error": "invalid_token" }',
+          checks: [{ s: 'pass', t: 'No query ran' }],
+          tok: 'Worthless to the attacker.' }
+      ]
+    },
+
+    atk3: {
+      cap: 'The API has a bug and forgets the tenant filter. The database policy still limits the rows.',
+      steps: [
+        { f: 0, t: 1, label: 'valid chat request', short: 'Request', kind: 'msg', holders: [0],
+          title: 'This time the user is honest',
+          body: '<p>Priya sends a normal request and her token is valid. The problem is on our side. Imagine a developer writes a new query and forgets the tenant filter. This is the case the database must still catch.</p>',
+          code: 'POST /v1/chat/stream\nAuthorization: Bearer <span class="tk">(valid himal-bank token)</span>',
+          checks: [{ s: 'pass', t: 'Token valid, tenant = himal-bank' }],
+          tok: 'Held by the app.' },
+        { f: 1, t: 3, label: 'query, no tenant filter', short: 'Query', kind: 'msg', holders: [0],
+          title: 'The buggy query reaches the database',
+          body: '<p>The API sets the session context to the tenant from the token, then runs a query that has no <code>tenant_id</code> condition. Without a second layer this would return every bank’s deposits.</p>',
+          code: "EXEC sp_set_session_context 'tenant_id', 'himal-bank';\n\nSELECT SUM(metric_value)\nFROM   vw_MetricSnapshot\nWHERE  metric_name = 'Total Deposits';\n<span class=\"dim\">-- bug: no tenant_id condition</span>",
+          checks: [{ s: 'fail', t: 'Query has no tenant filter (developer mistake)' }],
+          tok: 'Not forwarded to the database.' },
+        { f: 3, t: 3, side: 'left', label: 'row-level security adds the filter', short: 'Policy', kind: 'guard', holders: [0],
+          title: 'The database adds the filter itself',
+          body: '<p>Each table has a security policy attached. It adds <code>tenant_id = SESSION_CONTEXT(\'tenant_id\')</code> to every query automatically. The forgotten filter no longer matters.</p><p>If the API ever forgets to set the context at all, the policy returns zero rows. It fails closed.</p>',
+          code: "CREATE SECURITY POLICY tenant_isolation\n  ADD FILTER PREDICATE\n    dbo.fn_tenant(tenant_id)\n    ON dbo.AGG_DAILY_METRICS\n  WITH (STATE = ON);\n\n<span class=\"dim\">-- fn_tenant: tenant_id = SESSION_CONTEXT('tenant_id')</span>",
+          checks: [{ s: 'pass', t: 'Policy applied to the query automatically' }, { s: 'pass', t: 'No context set would mean zero rows' }],
+          tok: 'Not involved. The database only knows the tenant id.' },
+        { f: 3, t: 1, label: 'himal-bank rows only', short: 'Rows', kind: 'guard', holders: [0],
+          title: 'Only Himal Bank’s rows leave the database',
+          body: '<p>Three layers now protect the data: the signature stops forged tokens, the tenant-from-token rule stops spoofed requests, and the database policy stops our own mistakes.</p>',
+          code: '[ { "metric": "Total Deposits", "value": 912.4 } ]\n<span class="dim">-- rows of other banks never left the database</span>',
+          checks: [{ s: 'pass', t: 'Layer 1: signature' }, { s: 'pass', t: 'Layer 2: tenant from token only' }, { s: 'pass', t: 'Layer 3: database policy' }],
+          tok: 'Held by the app.' }
+      ]
+    }
+  };
+  var ATK_LABELS = { atk1: 'Name another bank', atk2: 'Edit the token', atk3: 'Forget the tenant filter', atk4: 'Replay a refresh token' };
+
+  /* ---------- walkthrough engine ---------- */
+  var mode = 'flow', cur = 0, timer = null;
+
+  function markerFor(kind, isCur) {
+    if (kind === 'token') return 'a-amber';
+    if (kind === 'block') return 'a-bad';
+    if (kind === 'guard') return 'a-ok';
+    return isCur ? 'a-teal' : 'a-muted';
+  }
+
+  function drawSeq(scn, idx) {
+    var n = scn.steps.length, W = 760, y0 = 112, gap = 42, H = y0 + n * gap + 18;
+    var s = '<defs>';
+    ['muted', 'teal', 'amber', 'bad', 'ok'].forEach(function (c) {
+      s += '<marker id="a-' + c + '" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="mk-' + c + '" d="M0,0 L10,5 L0,10 z"/></marker>';
+    });
+    s += '</defs>';
+    var actors = scn.actors || ACTORS;
+    actors.forEach(function (a, i) {
+      var x = XS[i];
+      s += '<line class="life" x1="' + x + '" y1="58" x2="' + x + '" y2="' + (H - 6) + '"/>';
+      s += '<rect class="actor" x="' + (x - 78) + '" y="10" width="156" height="46" rx="7"/>';
+      s += '<text class="actor-name" x="' + x + '" y="30">' + esc(a.name) + '</text>';
+      s += '<text class="actor-sub" x="' + x + '" y="46">' + esc(a.sub) + '</text>';
+    });
+    var holders = scn.steps[idx].holders || [];
+    holders.forEach(function (h) {
+      var x = XS[h];
+      s += '<g class="hold"><rect x="' + (x - 34) + '" y="66" width="68" height="20" rx="10"/><text x="' + x + '" y="80">has token</text></g>';
+    });
+    scn.steps.forEach(function (st, i) {
+      var y = y0 + i * gap, state = i < idx ? 'past' : (i === idx ? 'cur' : 'future');
+      var self = st.f === st.t, mk = markerFor(st.kind, state === 'cur');
+      s += '<g class="step ' + state + ' k-' + st.kind + '" data-i="' + i + '">';
+      if (state === 'cur') s += '<rect class="band" x="4" y="' + (y - 19) + '" width="' + (W - 8) + '" height="' + (self ? 46 : 36) + '" rx="8"/>';
+      if (!self) {
+        var x1 = XS[st.f], x2 = XS[st.t], d = x2 > x1 ? 1 : -1;
+        s += '<line class="ln" x1="' + x1 + '" y1="' + y + '" x2="' + (x2 - d * 1) + '" y2="' + y + '" marker-end="url(#' + mk + ')"/>';
+        s += '<text class="lbl" x="' + ((x1 + x2) / 2 + d * 8) + '" y="' + (y - 8) + '" text-anchor="middle">' + esc(st.label) + '</text>';
+        s += '<g class="nb"><circle cx="' + (x1 + d * 17) + '" cy="' + y + '" r="9.5"/><text x="' + (x1 + d * 17) + '" y="' + (y + 4) + '">' + (i + 1) + '</text></g>';
+      } else {
+        var x = XS[st.f], sd = st.side === 'left' ? -1 : 1;
+        s += '<path class="ln" d="M' + (x + sd * 10) + ' ' + y + ' H' + (x + sd * 38) + ' V' + (y + 17) + ' H' + (x + sd * 4) + '" marker-end="url(#' + mk + ')"/>';
+        s += '<text class="lbl" x="' + (x + sd * 46) + '" y="' + (y + 4) + '" text-anchor="' + (sd > 0 ? 'start' : 'end') + '">' + esc(st.label) + '</text>';
+        s += '<g class="nb"><circle cx="' + x + '" cy="' + y + '" r="9.5"/><text x="' + x + '" y="' + (y + 4) + '">' + (i + 1) + '</text></g>';
+      }
+      s += '</g>';
+    });
+    var svg = $('#seq');
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.innerHTML = s;
+  }
+
+  function drawCard(scn, idx) {
+    var st = scn.steps[idx], n = scn.steps.length;
+    var actors = scn.actors || ACTORS;
+    var route = st.f === st.t ? 'Inside <b>' + esc(actors[st.f].name) + '</b>' : '<b>' + esc(actors[st.f].name) + '</b> &rarr; <b>' + esc(actors[st.t].name) + '</b>';
+    var checks = st.checks.map(function (c) {
+      var lab = c.s === 'pass' ? 'PASS' : c.s === 'fail' ? 'FAIL' : 'NOTE';
+      return '<li><span class="pill ' + c.s + '">' + lab + '</span><span>' + esc(c.t) + '</span></li>';
+    }).join('');
+    $('#card').innerHTML =
+      '<div><div class="meta">Step ' + (idx + 1) + ' of ' + n + '</div><h2>' + esc(st.title) + '</h2><div class="route">' + route + '</div>' + st.body + '</div>' +
+      '<div><p class="label-sm">What is sent or run</p><pre>' + st.code + '</pre><p class="label-sm">What the system checks</p><ul class="checks">' + checks + '</ul></div>';
+    var tb = $('#tokbar'), has = (st.holders || []).length > 0;
+    tb.className = 'tok' + (has ? '' : ' none');
+    tb.innerHTML = '<span class="k">Token</span><span>' + esc(st.tok) + '</span>';
+  }
+
+  function drawChips(scn, idx) {
+    $('#chips').innerHTML = scn.steps.map(function (st, i) {
+      var cls = 'chip' + (i === idx ? ' on' : (i < idx ? ' done' : ''));
+      return '<button class="' + cls + '" data-i="' + i + '"' + (i === idx ? ' aria-current="step"' : '') + '>' + (i + 1) + ' ' + esc(st.short) + '</button>';
+    }).join('');
+    var on = $('#chips .on');
+    if (on && on.scrollIntoView) { try { on.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) {} }
+  }
+
+  function render() {
+    var scn = SCN[mode];
+    drawSeq(scn, cur);
+    drawCard(scn, cur);
+    drawChips(scn, cur);
+    $('#figcap').textContent = scn.cap;
+    $('#back').disabled = cur === 0;
+    $('#next').disabled = cur === scn.steps.length - 1;
+    $('#seq').setAttribute('aria-label', 'Sequence diagram, step ' + (cur + 1) + ' of ' + scn.steps.length + ': ' + scn.steps[cur].title);
+  }
+
+  function go(i) {
+    var n = SCN[mode].steps.length;
+    cur = Math.max(0, Math.min(n - 1, i));
+    render();
+  }
+  function stopPlay() { if (timer) { clearInterval(timer); timer = null; } $('#play').textContent = 'Auto-play'; }
+  function startPlay() {
+    if (cur >= SCN[mode].steps.length - 1) go(0);
+    $('#play').textContent = 'Pause';
+    timer = setInterval(function () {
+      if (cur >= SCN[mode].steps.length - 1) { stopPlay(); return; }
+      go(cur + 1);
+    }, 4500);
+  }
+
+  $('#next').addEventListener('click', function () { stopPlay(); go(cur + 1); });
+  $('#back').addEventListener('click', function () { stopPlay(); go(cur - 1); });
+  $('#play').addEventListener('click', function () { timer ? stopPlay() : startPlay(); });
+  $('#chips').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-i]'); if (b) { stopPlay(); go(+b.getAttribute('data-i')); }
+  });
+  $('#seq').addEventListener('click', function (e) {
+    var g = e.target.closest('[data-i]'); if (g) { stopPlay(); go(+g.getAttribute('data-i')); }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (document.getElementById('p-walk').hidden) return;
+    var tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'select' || tag === 'textarea') return;
+    if (e.key === 'ArrowRight') { stopPlay(); go(cur + 1); }
+    if (e.key === 'ArrowLeft') { stopPlay(); go(cur - 1); }
+  });
+
+  /* ---------- tabs ---------- */
+  var tabs = { walk: $('#t-walk'), atk: $('#t-atk'), scope: $('#t-scope'), renew: $('#t-renew') };
+  function selectTab(k) {
+    stopPlay();
+    Object.keys(tabs).forEach(function (t) { tabs[t].setAttribute('aria-selected', t === k ? 'true' : 'false'); });
+    var walkOn = k === 'walk' || k === 'atk' || k === 'renew';
+    $('#p-walk').hidden = !walkOn;
+    $('#p-scope').hidden = k !== 'scope';
+    var seg = $('#seg');
+    if (k === 'walk') { mode = 'flow'; seg.hidden = true; }
+    if (k === 'renew') { mode = 'renew'; seg.hidden = true; }
+    if (k === 'atk') {
+      mode = mode.indexOf('atk') === 0 ? mode : 'atk1';
+      seg.hidden = false; drawSeg();
+    }
+    if (walkOn) { cur = 0; render(); }
+  }
+  Object.keys(tabs).forEach(function (k) { tabs[k].addEventListener('click', function () { selectTab(k); }); });
+
+  function drawSeg() {
+    $('#seg').innerHTML = Object.keys(ATK_LABELS).map(function (k) {
+      return '<button data-m="' + k + '" aria-pressed="' + (k === mode) + '">' + esc(ATK_LABELS[k]) + '</button>';
+    }).join('');
+  }
+  $('#seg').addEventListener('click', function (e) {
+    var b = e.target.closest('[data-m]'); if (!b) return;
+    stopPlay(); mode = b.getAttribute('data-m'); cur = 0; drawSeg(); render();
+  });
+
+  /* ---------- head office vs branch ---------- */
+  var BR = [
+    { c: 'HO-001', n: 'Head Office', v: 482.6 },
+    { c: 'BR-014', n: 'Pokhara', v: 118.4 },
+    { c: 'BR-022', n: 'Butwal', v: 96.2 },
+    { c: 'BR-031', n: 'Biratnagar', v: 140.9 },
+    { c: 'BR-037', n: 'Dharan', v: 74.3 }
+  ];
+  var PERSONAS = {
+    sita: { user: 'sita.sharma', role: 'HEAD_OFFICE', rights: 'ALL', formBranches: ['HO-001', 'BR-014', 'BR-022', 'BR-031', 'BR-037'] },
+    ram: { user: 'ram.thapa', role: 'BRANCH_MANAGER', rights: ['BR-014'], formBranches: ['BR-014', 'BR-022', 'BR-031'] }
+  };
+  var persona = 'sita', session = null;
+
+  function branchLabel(c) {
+    var b = BR.filter(function (x) { return x.c === c; })[0];
+    return b ? c + ' ' + b.n : c;
+  }
+  function setPersona(p) {
+    persona = p; session = null;
+    var P = PERSONAS[p];
+    $('#f-user').value = P.user;
+    $('#f-branch').innerHTML = P.formBranches.map(function (c) {
+      return '<option value="' + c + '">' + esc(branchLabel(c)) + (c === 'HO-001' ? ' (all branches)' : '') + '</option>';
+    }).join('');
+    $('#signres').className = 'result idle'; $('#signres').textContent = 'Not signed in.';
+    $('#claims').textContent = '(no token yet)';
+    $('#ask').disabled = true; $('#f-ask').innerHTML = '';
+    $('#askres').className = 'result idle'; $('#askres').textContent = 'Sign in first.';
+    drawTable(null, null);
+    Array.prototype.forEach.call($('#persona').children, function (b) { b.setAttribute('aria-pressed', b.getAttribute('data-p') === p ? 'true' : 'false'); });
+  }
+  $('#persona').addEventListener('click', function (e) { var b = e.target.closest('[data-p]'); if (b) setPersona(b.getAttribute('data-p')); });
+
+  $('#signin').addEventListener('click', function () {
+    var P = PERSONAS[persona], br = $('#f-branch').value, res = $('#signres');
+    if (P.rights !== 'ALL' && P.rights.indexOf(br) < 0) {
+      session = null;
+      res.className = 'result bad';
+      res.innerHTML = '<b>403.</b> Branch ' + esc(br) + ' is not in ' + esc(P.user) + '’s rights. No token is issued.';
+      $('#claims').textContent = '(no token issued)';
+      $('#ask').disabled = true; $('#askres').className = 'result idle'; $('#askres').textContent = 'Sign in first.';
+      drawTable(null, null);
+      return;
+    }
+    var scope = P.rights === 'ALL' ? (br === 'HO-001' ? 'ALL' : 'BRANCH:' + br) : 'BRANCH:' + br;
+    session = { scope: scope, br: br };
+    res.className = 'result ok';
+    res.innerHTML = '<b>Signed in.</b> ' + (scope === 'ALL' ? 'Token scope is every branch.' : 'Token scope is branch ' + esc(br) + ' only.' + (P.rights === 'ALL' ? ' Sita chose to narrow herself; she could not have widened a branch token.' : ''));
+    $('#claims').textContent = JSON.stringify({ tid: 'himal-bank', sub: P.user, role: P.role, br: br, scope: scope }, null, 2);
+    var opts = '<option value="ALL">All my branches</option>' + BR.map(function (b) { return '<option value="' + b.c + '">' + esc(b.c + ' ' + b.n) + '</option>'; }).join('');
+    $('#f-ask').innerHTML = opts; $('#ask').disabled = false;
+    $('#askres').className = 'result idle'; $('#askres').textContent = 'Choose a branch and press Ask.';
+    drawTable(null, null);
+  });
+
+  function visibleSet() {
+    return session.scope === 'ALL' ? BR.map(function (b) { return b.c; }) : [session.scope.split(':')[1]];
+  }
+  $('#ask').addEventListener('click', function () {
+    if (!session) return;
+    var target = $('#f-ask').value, vis = visibleSet(), res = $('#askres');
+    if (target !== 'ALL' && vis.indexOf(target) < 0) {
+      res.className = 'result bad';
+      res.innerHTML = '<b>ACCESS_DENIED.</b> Branch ' + esc(target) + ' is outside this token’s scope. Nothing was queried, and the attempt is logged.';
+      drawTable(vis, 'denied', target);
+      return;
+    }
+    var rows = target === 'ALL' ? vis : [target];
+    var total = BR.filter(function (b) { return rows.indexOf(b.c) >= 0; }).reduce(function (a, b) { return a + b.v; }, 0);
+    res.className = 'result ok';
+    res.innerHTML = '<b>Total deposits: Rs. ' + total.toFixed(1) + ' crore</b> across ' + rows.length + ' branch' + (rows.length > 1 ? 'es' : '') + '.';
+    drawTable(rows, 'ok');
+  });
+
+  function drawTable(rows, state, denied) {
+    var t = $('#tbl');
+    if (!rows) { t.innerHTML = '<tr><th>Branch</th><th class="num">Deposits</th></tr>' + BR.map(function (b) { return '<tr class="hidden-row"><td>' + esc(b.c + ' ' + b.n) + '</td><td class="num">&ndash;</td></tr>'; }).join(''); return; }
+    var sum = 0;
+    var body = BR.map(function (b) {
+      if (state === 'denied') {
+        return '<tr class="hidden-row"><td>' + esc(b.c + ' ' + b.n) + '</td><td class="num">' + (b.c === denied ? 'denied' : '&ndash;') + '</td></tr>';
+      }
+      if (rows.indexOf(b.c) >= 0) { sum += b.v; return '<tr><td>' + esc(b.c + ' ' + b.n) + '</td><td class="num">' + b.v.toFixed(1) + '</td></tr>'; }
+      return '<tr class="hidden-row"><td>' + esc(b.c + ' ' + b.n) + '</td><td class="num">not in scope</td></tr>';
+    }).join('');
+    t.innerHTML = '<tr><th>Branch</th><th class="num">Deposits</th></tr>' + body + (state === 'ok' ? '<tr class="total"><td>Total returned</td><td class="num">' + sum.toFixed(1) + '</td></tr>' : '');
+  }
+
+  /* ---------- token lab ---------- */
+  var SECRET = 'api-private-key';
+  var ORIG = { iss: 'infinity-api', sub: 'priya.k', tid: 'himal-bank', role: 'BRANCH_MANAGER', br: 'BR-014', exp: 1793181300 };
+  var HEADER = { alg: 'RS256', typ: 'JWT' };
+  function b64(s) { return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+  function cyrb53(str, seed) {
+    var h1 = 0xdeadbeef ^ (seed || 0), h2 = 0x41c6ce57 ^ (seed || 0);
+    for (var i = 0, ch; i < str.length; i++) { ch = str.charCodeAt(i); h1 = Math.imul(h1 ^ ch, 2654435761); h2 = Math.imul(h2 ^ ch, 1597334677); }
+    h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507); h1 ^= Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+    h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507); h2 ^= Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+    return 4294967296 * (2097151 & h2) + (h1 >>> 0);
+  }
+  function sign(data, key) { return cyrb53(data + '|' + key).toString(16).padStart(14, '0'); }
+  var edit = { tid: ORIG.tid, role: ORIG.role }, resigned = false;
+
+  function currentClaims() { return Object.assign({}, ORIG, { tid: edit.tid, role: edit.role }); }
+  function drawLab() {
+    var claims = currentClaims();
+    var h = b64(JSON.stringify(HEADER)), p = b64(JSON.stringify(claims));
+    var origSig = sign(b64(JSON.stringify(HEADER)) + '.' + b64(JSON.stringify(ORIG)), SECRET);
+    var sig = resigned ? sign(h + '.' + p, 'attacker-guess') : origSig;
+    $('#tokview').innerHTML = '<span class="h">' + h + '</span><span class="dot">.</span><span class="p">' + p + '</span><span class="dot">.</span><span class="s">' + sig + '</span>';
+    var lines = JSON.stringify(claims, null, 2).split('\n').map(function (ln) {
+      var m = ln.match(/^\s*"(\w+)":/);
+      var changed = m && ORIG[m[1]] !== undefined && String(claims[m[1]]) !== String(ORIG[m[1]]);
+      return changed ? '<span class="chg">' + esc(ln) + '</span>' : esc(ln);
+    });
+    $('#decoded').innerHTML = lines.join('\n');
+    return { h: h, p: p, sig: sig, claims: claims };
+  }
+  $('#e-tid').addEventListener('change', function (e) { edit.tid = e.target.value; resigned = false; drawLab(); labIdle(); });
+  $('#e-role').addEventListener('change', function (e) { edit.role = e.target.value; resigned = false; drawLab(); labIdle(); });
+  function labIdle() { var r = $('#labres'); r.className = 'result idle'; r.textContent = 'Press Send to see what the API does with this token.'; }
+  $('#lab-resign').addEventListener('click', function () {
+    resigned = true; drawLab();
+    var r = $('#labres'); r.className = 'result idle';
+    r.textContent = 'Signed with a guessed key. Press Send to see if the API accepts it.';
+  });
+  $('#lab-reset').addEventListener('click', function () {
+    edit = { tid: ORIG.tid, role: ORIG.role }; resigned = false;
+    $('#e-tid').value = ORIG.tid; $('#e-role').value = ORIG.role; drawLab(); labIdle();
+  });
+  $('#lab-send').addEventListener('click', function () {
+    var t = drawLab(), expected = sign(t.h + '.' + t.p, SECRET), r = $('#labres');
+    if (expected === t.sig) {
+      r.className = 'result ok';
+      r.innerHTML = '<b>Accepted.</b> Signature matches. The API will use tenant <b>' + esc(t.claims.tid) + '</b>, role <b>' + esc(t.claims.role) + '</b>.';
+    } else {
+      r.className = 'result bad';
+      r.innerHTML = '<b>401 Unauthorized.</b> The API signed the received payload with its key and got <code>' + expected + '</code>, but the token carries <code>' + esc(t.sig) + '</code>. None of the claims are trusted.';
+    }
+  });
+
+  /* ---------- init ---------- */
+  setPersona('sita');
+  drawLab();
+  render();
+})();
+</script>

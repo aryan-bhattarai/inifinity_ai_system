@@ -1,8 +1,49 @@
+"""Read-only data access over the COPOMIS SQL Server star-schema views and dimensions.
+
+``CopomisDataService`` is the repository layer for the pre-built views ``vw_MetricSnapshot``,
+``vw_BalanceTrend``, ``vw_RatioSnapshot``, ``vw_Anomalies`` and ``vw_CAGR`` and the dimensions
+``DIM_ACCOUNT_HEAD`` and ``DIM_DATE``. Each ``get_*`` method validates its inputs (branch codes,
+``YYYY-MM-DD`` dates, head codes), clamps ``limit`` to ``MAX_LIMIT``, builds a parameterized
+``SELECT TOP n`` with bound values, and returns rows as dicts. View and table names are fixed in
+code, requested columns must match ``[A-Za-z0-9_]+`` (invalid ones are dropped, and none valid
+means ``*``), and ``limit`` is an int, so nothing user-controlled is interpolated into SQL.
+
+Tenancy and isolation: this class does NOT decide which branches a user may see. The caller
+(the agent tools) must resolve the allowed branches through ``UserContext`` and pass them as
+``branch_code``; the data source (engine) is chosen per client by the injected
+``DatabaseService``. Calling a method with no branch returns data for every branch in that
+data source.
+
+``get_dynamic_anchor_date`` returns the latest ``date_ad`` in ``vw_MetricSnapshot`` (used by
+prompts as "today") with a TTL cache of ``CACHE_TTL_SECONDS``; if the database is unavailable it
+falls back to the system date and does not cache that fallback.
+
+Depends on:
+    - ``app.config``: ``get_settings`` for the cache TTL.
+    - ``app.logger.console``: ``ConsoleLogger``.
+    - ``app.services.database_service``: ``DatabaseService`` engine provider.
+    - ``sqlalchemy``: ``text`` with bound parameters.
+
+Used by:
+    - ``app.tools.copomis_tools``: builds a service per user context and calls ``get_*``.
+    - ``app.prompts.anomaly_prompt``, ``balance_prompt``, ``classifier_prompt``,
+      ``comparison_prompt``, ``date_resolver_prompt``, ``ratio_prompt``,
+      ``report_orchestrator_prompt``, ``trend_prompt``, ``validation_prompt``: call
+      ``get_dynamic_anchor_date`` when building prompts.
+    - ``tests/test_tenancy.py``: patched with a fake service.
+
+Notes:
+    - The anchor date cache is a process-wide global with no lock.
+"""
+
 import re
+import time
+from datetime import datetime
 from typing import Any
 
 from sqlalchemy import text
 
+from app.config import get_settings
 from app.logger.console import ConsoleLogger
 from app.services.database_service import DatabaseService
 
@@ -29,6 +70,7 @@ class CopomisDataService:
     # --- Input Validation Helpers ---
 
     def _validate_branch_code(self, branch_code: str | list[str] | None) -> None:
+        """Raise ValueError unless the branch code (or every code in a list) is alphanumeric."""
         if branch_code is not None:
             if isinstance(branch_code, list):
                 for bc in branch_code:
@@ -38,23 +80,30 @@ class CopomisDataService:
                 raise ValueError(f"Invalid branch_code format: '{branch_code}'.")
 
     def _validate_date(self, date_str: str | None) -> None:
+        """Raise ValueError unless the date is YYYY-MM-DD."""
         if date_str is not None and not _DATE_PATTERN.match(date_str):
             raise ValueError(f"Invalid date format: '{date_str}'. Expected 'YYYY-MM-DD'.")
 
     def _validate_head_code(self, head_code: str | None) -> None:
+        """Raise ValueError unless the head code matches the allowed pattern."""
         if head_code is not None and not _HEAD_CODE_PATTERN.match(head_code):
             raise ValueError(f"Invalid head_code format: '{head_code}'.")
 
     def _clamp_limit(self, limit: int) -> int:
+        """Force the row limit into 1..MAX_LIMIT."""
         return max(1, min(limit, self.MAX_LIMIT))
 
     def _build_select_clause(self, columns: list[str] | None) -> str:
+        """Return a safe column list; names failing the identifier check are dropped."""
         if not columns:
             return "*"
         clean_cols = [c for c in columns if re.match(r"^[A-Za-z0-9_]+$", c)]
         return ", ".join(clean_cols) if clean_cols else "*"
 
-    def _apply_branch_filter(self, conditions: list[str], params: dict[str, Any], branch_code: str | list[str] | None) -> None:
+    def _apply_branch_filter(
+        self, conditions: list[str], params: dict[str, Any], branch_code: str | list[str] | None
+    ) -> None:
+        """Append a bound-parameter branch condition (= or IN) when a branch is given."""
         if branch_code:
             if isinstance(branch_code, list):
                 placeholders = []
@@ -72,6 +121,7 @@ class CopomisDataService:
     def _execute(
         self, query_str: str, params: dict[str, Any] | None = None
     ) -> list[dict[str, Any]]:
+        """Run a parameterized read query and return rows as dicts; log and re-raise errors."""
         try:
             with self.db.engine.connect() as conn:
                 result = conn.execute(text(query_str), params or {})
@@ -126,10 +176,10 @@ class CopomisDataService:
             params["to_date"] = to_date
 
         self._apply_branch_filter(conditions, params, branch_code)
-        
+
         where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
         select = self._build_select_clause(columns)
-        query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC, branch_code" 
+        query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC, branch_code"
 
         logger.info("Fetching metric snapshot", metadata={"filters": params})
         return self._execute(query, params)
@@ -238,10 +288,7 @@ class CopomisDataService:
 
         # Make the query sargable (index-friendly) by avoiding ABS()
         conditions: list[str] = ["(zscore_30d >= :min_zscore OR zscore_30d <= :neg_min_zscore)"]
-        params: dict[str, Any] = {
-            "min_zscore": min_zscore,
-            "neg_min_zscore": -min_zscore
-        }
+        params: dict[str, Any] = {"min_zscore": min_zscore, "neg_min_zscore": -min_zscore}
 
         if date_ad:
             conditions.append("date_ad = :date_ad")
@@ -288,7 +335,7 @@ class CopomisDataService:
             params["period_years"] = period_years
 
         where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
-        query = f"SELECT TOP {limit} * FROM vw_CAGR{where} ORDER BY end_date DESC, metric_name"
+        query = f"SELECT TOP {limit} * FROM vw_CAGR{where} ORDER BY date_ad DESC, metric_name"
 
         logger.info("Fetching CAGR", metadata={"filters": params})
         return self._execute(query, params)
@@ -367,26 +414,23 @@ class CopomisDataService:
         return self._execute(query, params)
 
 
-import time
-from datetime import datetime
-from app.config import get_settings
-
 # --- Global Cache State ---
 _ANCHOR_DATE_CACHE = None
 _ANCHOR_DATE_TIMESTAMP = 0
 
+
 def get_dynamic_anchor_date() -> str:
     """
     Dynamically fetches the latest available date from the database.
-    Uses a time-to-live (TTL) cache to ensure long-running servers 
+    Uses a time-to-live (TTL) cache to ensure long-running servers
     detect new daily data.
     Falls back to system's current date if the DB is unavailable.
     """
     global _ANCHOR_DATE_CACHE, _ANCHOR_DATE_TIMESTAMP
-    
+
     now = time.time()
     ttl = get_settings().CACHE_TTL_SECONDS
-    
+
     # Return cached value if it's still fresh
     if _ANCHOR_DATE_CACHE and (now - _ANCHOR_DATE_TIMESTAMP < ttl):
         return _ANCHOR_DATE_CACHE
@@ -401,6 +445,6 @@ def get_dynamic_anchor_date() -> str:
             return _ANCHOR_DATE_CACHE
     except Exception:
         pass
-        
+
     # Fallback to current date (do not cache fallback so it retries on next call)
-    return datetime.now().strftime('%Y-%m-%d')
+    return datetime.now().strftime("%Y-%m-%d")

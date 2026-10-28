@@ -1,3 +1,29 @@
+"""gRPC client for the remote LLM Guard server.
+
+Security layer. ``AnalyticsGuardClient`` is a process-wide singleton that opens one secure
+gRPC channel (TLS with the configured self-signed server certificate, plus a bearer token
+call credential from settings) and exposes ``scan_input`` and ``scan_output``. Each
+returns ``(allowed, sanitized_text, reason)``. Timeouts raise ``TimeoutError``; other
+transport errors raise ``ConnectionError``. Callers decide whether to fail open or
+closed. The token is never logged. ``SecurityException`` is declared for guard
+rejections.
+
+Depends on:
+    - ``app.config``: guard URL, token, timeout and certificate path.
+    - ``app.logger.console``: structured logging.
+    - ``app.security.generated``: protoc stubs, loaded by temporarily extending ``sys.path``.
+    - ``grpc``: transport.
+
+Used by:
+    - ``app.security.pipeline``: input scan.
+    - ``app.validator.llm_output_validator``: output scan.
+
+Notes:
+    - Constructing the first instance reads the certificate file and creates the channel;
+      it does not connect until the first call.
+    - The TLS target name is overridden to ``localhost`` to match the self-signed certificate.
+"""
+
 import os
 import sys
 import uuid
@@ -8,9 +34,7 @@ from app.config import get_settings
 from app.logger.console import ConsoleLogger
 
 # Add the generated directory to sys.path temporarily to fix protoc import issues
-sys.path.insert(
-    0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "generated")
-)
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "generated"))
 try:
     import analytics_guard_pb2
     import analytics_guard_pb2_grpc
@@ -28,6 +52,7 @@ class AnalyticsGuardClient:
     _instance = None
 
     def __new__(cls):
+        """Return the shared instance, building the channel and stub on first use."""
         if cls._instance is None:
             cls._instance = super().__new__(cls)
             cls._instance.logger = ConsoleLogger(name="AnalyticsGuardClient")
@@ -40,7 +65,9 @@ class AnalyticsGuardClient:
                     root_cert = f.read()
             except FileNotFoundError:
                 # Check repo root
-                repo_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+                repo_root = os.path.dirname(
+                    os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+                )
                 fallback_path = os.path.join(repo_root, "server.crt")
                 if os.path.exists(fallback_path):
                     with open(fallback_path, "rb") as f:
@@ -69,22 +96,16 @@ class AnalyticsGuardClient:
             cls._instance.timeout = float(
                 getattr(cls._instance.settings, "LLM_GUARD_GRPC_TIMEOUT", 5.0)
             )
-            cls._instance.stub = analytics_guard_pb2_grpc.AnalyticsGuardStub(
-                cls._instance.channel
-            )
+            cls._instance.stub = analytics_guard_pb2_grpc.AnalyticsGuardStub(cls._instance.channel)
         return cls._instance
 
-    def scan_input(
-        self, user_query: str, timeout: float | None = None
-    ) -> tuple[bool, str, str]:
+    def scan_input(self, user_query: str, timeout: float | None = None) -> tuple[bool, str, str]:
         """
         Sends the user query to the LLM Guard input pipeline.
         Returns: (allowed: bool, sanitized_text: str, reason: str)
         """
         req_id = str(uuid.uuid4())
-        request = analytics_guard_pb2.InputRequest(
-            user_query=user_query, request_id=req_id
-        )
+        request = analytics_guard_pb2.InputRequest(user_query=user_query, request_id=req_id)
         call_timeout = float(timeout if timeout is not None else self.timeout)
         try:
             response = self.stub.ScanInput(request, timeout=call_timeout)
@@ -97,13 +118,9 @@ class AnalyticsGuardClient:
                     "gRPC ScanInput Timeout",
                     metadata={"error": f"Request exceeded deadline of {call_timeout}s"},
                 )
-                raise TimeoutError(
-                    f"LLM Guard ScanInput timed out after {call_timeout}s"
-                )
+                raise TimeoutError(f"LLM Guard ScanInput timed out after {call_timeout}s")
             self.logger.error("gRPC ScanInput Error", metadata={"error": str(e)})
-            raise ConnectionError(
-                f"Failed to connect to LLM Guard server: {details}"
-            )
+            raise ConnectionError(f"Failed to connect to LLM Guard server: {details}")
 
     def scan_output(
         self, user_query: str, model_output: str, timeout: float | None = None
@@ -128,10 +145,6 @@ class AnalyticsGuardClient:
                     "gRPC ScanOutput Timeout",
                     metadata={"error": f"Request exceeded deadline of {call_timeout}s"},
                 )
-                raise TimeoutError(
-                    f"LLM Guard ScanOutput timed out after {call_timeout}s"
-                )
+                raise TimeoutError(f"LLM Guard ScanOutput timed out after {call_timeout}s")
             self.logger.error("gRPC ScanOutput Error", metadata={"error": str(e)})
-            raise ConnectionError(
-                f"Failed to connect to LLM Guard server: {details}"
-            )
+            raise ConnectionError(f"Failed to connect to LLM Guard server: {details}")

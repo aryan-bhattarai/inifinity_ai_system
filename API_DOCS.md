@@ -16,7 +16,7 @@ An interactive Swagger UI is automatically generated and available at: `http://l
 ---
 
 ## 🔐 1. Authentication
-All endpoints (except login) require a JWT Bearer Token. You must authenticate first to securely load your branch permissions.
+All endpoints except login require a signed access token. The token names the user's **client** (bank) and the branches they may see; the server takes both from the token and never from the request.
 
 ### `POST /api/auth/login`
 
@@ -26,22 +26,70 @@ POST /api/auth/login
 Content-Type: application/json
 
 {
-  "user_id": "0104",
-  "password": "any"
+  "client_id": "himal-bank",
+  "username": "sita.sharma",
+  "password": "********",
+  "branch_id": "014"
 }
 ```
+`branch_id` is optional. Omit it to work with every branch you have rights to. If given, it can only **narrow** the session to one branch you already have rights to; it can never widen it.
 
 **Response (200 OK):**
 ```json
 {
   "access_token": "eyJhbGciOiJIUzI1...",
   "token_type": "bearer",
+  "expires_in": 900,
+  "refresh_token": "mWc0Qm1k...",
+  "refresh_expires_in": 3600,
+  "client_id": "himal-bank",
   "user_id": "0104",
   "full_name": "ANISHA KHADKA",
+  "scope": "BRANCHES",
   "allowed_branches": ["001"]
 }
 ```
-*Action:* The frontend should save the `access_token` (e.g., in `localStorage`) and attach it as a Header: `Authorization: Bearer <access_token>` to all subsequent API calls.
+`scope` is `ALL` (every branch of the client, e.g. head office; `allowed_branches` is then empty) or `BRANCHES`.
+
+| Status | Meaning |
+|---|---|
+| 401 | Invalid credentials. Wrong password, unknown user, unknown or inactive client and inactive user all return the same answer. |
+| 403 | The requested `branch_id` is not within your rights, or you have no branch rights. |
+| 422 | A field is missing or malformed. |
+| 429 | Too many failed attempts for this client and username. Wait `Retry-After` seconds. |
+| 503 | Sign-in is unavailable (control database unreachable or not configured). |
+
+*Action:* Keep both tokens in memory (not `localStorage`) and send the access token as `Authorization: Bearer <access_token>` on every later call. The access token expires after `expires_in` seconds (15 minutes); renew it with the refresh token instead of asking for the password again.
+
+### `POST /api/auth/refresh`
+
+```http
+POST /api/auth/refresh
+Content-Type: application/json
+
+{ "refresh_token": "mWc0Qm1k..." }
+```
+Returns the same body as login, with a **new** access token and a **new** refresh token. No `Authorization` header is needed.
+
+- A refresh token works **once**. Always replace the stored one with the one just returned.
+- Presenting a refresh token a second time is treated as theft and ends the whole login session: every token of that session stops working.
+- The user is looked up again on every renewal, so a deactivated user or removed branch rights stop at the next renewal (at most 15 minutes later).
+- A session cannot be renewed beyond 12 hours after the original login (`REFRESH_SESSION_MAX_SECONDS`); each refresh token also expires after 1 hour of inactivity (`REFRESH_TOKEN_TTL_SECONDS`).
+- Errors: 401 (token unknown, used, expired or the user no longer permitted; log in again), 422 (malformed), 503 (service unavailable; retry the same token, it was not used up).
+
+### `POST /api/auth/logout`
+
+```http
+POST /api/auth/logout
+Content-Type: application/json
+
+{ "refresh_token": "mWc0Qm1k..." }
+```
+Ends the session and always answers `204`. An access token already issued stays valid until it expires (at most 15 minutes).
+
+**Using the token**
+- A request may also send `X-Client-Id`. It is only compared with the client inside the token; a mismatch returns 403. It never selects a client.
+- 401 = missing, forged, expired or foreign token. 403 = valid token, not permitted.
 
 ---
 

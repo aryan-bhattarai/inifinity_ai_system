@@ -1,3 +1,25 @@
+"""Tests for LLM usage collection and cost calculation.
+
+Covers ``UsageCallbackHandler`` (collects usage and model per call; a model name duplicated by
+stream-chunk merging is collapsed; missing usage is flagged, not dropped; an unparseable response
+never raises) and ``CostCalculator`` (turn cost is the sum of calls, precision for small turns,
+provider prefixes and dated suffixes resolve to the priced model, longest prefix wins, unknown
+model costs zero and is flagged, distinct ordered models, empty turn, a missing pricing file
+degrades to an empty table).
+
+Production modules under test: ``app.usage.callback``, ``app.usage.models``, ``app.usage.pricing``.
+
+Depends on:
+    - ``app.usage.callback``, ``app.usage.models``, ``app.usage.pricing``: code under test.
+    - ``langchain_core``: ``AIMessage``, ``LLMResult`` used to build fake provider responses.
+
+Used by:
+    - pytest / ``unittest`` discovery.
+
+Notes:
+    - Pure in-process tests; no provider is called.
+"""
+
 import unittest
 from decimal import Decimal
 
@@ -9,7 +31,10 @@ from app.usage.models import LLMCallUsage
 from app.usage.pricing import CostCalculator, ModelPrice, PricingTable
 
 
-def _llm_result(model: str | None, input_tokens: int | None = None, output_tokens: int = 0) -> LLMResult:
+def _llm_result(
+    model: str | None, input_tokens: int | None = None, output_tokens: int = 0
+) -> LLMResult:
+    """Build an ``LLMResult`` with one message carrying the model name and token usage."""
     message = AIMessage(
         content="hi",
         response_metadata={"model_name": model} if model else {},
@@ -27,6 +52,8 @@ def _llm_result(model: str | None, input_tokens: int | None = None, output_token
 
 
 class UsageCallbackHandlerTests(unittest.TestCase):
+    """What ``UsageCallbackHandler`` records from LLM end events."""
+
     def test_collects_usage_and_model_for_each_call(self) -> None:
         handler = UsageCallbackHandler()
         handler.on_llm_end(_llm_result("gpt-4o-mini", 100, 20))
@@ -65,6 +92,8 @@ class UsageCallbackHandlerTests(unittest.TestCase):
 
 
 class CostCalculatorTests(unittest.TestCase):
+    """Pricing lookup and turn cost arithmetic of ``CostCalculator``."""
+
     def setUp(self) -> None:
         pricing = PricingTable(
             {

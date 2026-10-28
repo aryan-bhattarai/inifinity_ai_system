@@ -1,3 +1,20 @@
+"""Local input sanitiser and injection pattern detector.
+
+Security layer. ``InputSanitizer.sanitize`` strips null bytes and control characters
+(keeping newline and tab) and trims whitespace. ``detectInjection`` reports whether text
+matches known prompt-injection or SQL-command patterns. It is a cheap local heuristic,
+not a full defence.
+
+Depends on:
+
+Used by:
+    - ``app.security``: re-exported as ``InputSanitizer``.
+    - No other active importers (the validator references it only in a comment).
+
+Notes:
+    - The last pattern flags any ``;``, ``--`` or comment marker, so it is deliberately strict.
+"""
+
 import re
 
 

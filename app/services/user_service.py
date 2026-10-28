@@ -1,17 +1,40 @@
-"""User service for branch access control.
+"""Resolve a user id into branch permissions and enforce branch access control.
 
-Queries the COPOMIS core banking tables to resolve a USER_ID
-into the list of branches they are authorized to access.
+Defines ``UserContext`` (an immutable record of user id, full name, allowed branch codes,
+tenant ``client_id`` and an ``all_branches`` flag) and ``UserService`` that queries the COPOMIS
+core banking tables for a user's latest active branch assignments (``get_user_context``), lists
+active users (``list_users``) and active branches (``list_branches``). All queries are
+parameterized or constant.
 
-SECURITY: This is the single source of truth for branch permissions.
-Every data query in the system MUST pass through branch validation
-before returning results.
+SECURITY: this is the single source of truth for branch permissions. Every data query must be
+validated against the user's context before returning results. ``UserContext.validate_branch``
+rejects a branch the user cannot access with ``PermissionError`` (and logs the denial),
+auto-scopes a single-branch user, and raises when the user has no branch rights.
+``get_branch_filter_codes`` always validates first and returns the list to filter by: one
+branch, all allowed branches, or ``None`` (no filter) only for ``all_branches`` users, meaning
+every branch of that client's own data source. ``client_id`` is empty only in the legacy
+single-client demo; ``UserService.get_user_context`` itself does not set it.
+
+Depends on:
+    - ``app.logger.console``: ``ConsoleLogger``.
+    - ``app.services.database_service``: ``DatabaseService`` engine provider.
+    - ``sqlalchemy``: ``text`` with bound parameters.
+
+Used by:
+    - ``app.api.auth``, ``app.api.main``, ``app.api.quick_questions_handler``,
+      ``app.auth.models``: carry or use ``UserContext`` as the authenticated principal.
+    - ``app.tools.copomis_tools``: branch validation before data access.
+    - ``streamlit_app.py`` and ``scripts/run_50_questions_trace.py``: use ``UserService``.
+    - ``tests/test_tenancy.py``, ``tests/test_quick_questions.py``,
+      ``tests/test_conversation_history.py``.
+
+Notes:
+    - ``from __future__ import annotations`` must stay directly after this docstring.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from functools import lru_cache
+from dataclasses import dataclass
 from typing import Any
 
 from sqlalchemy import text
@@ -29,19 +52,24 @@ class UserContext:
     user_id: str
     full_name: str
     allowed_branches: tuple[str, ...]  # Immutable tuple of branch codes
+    client_id: str = ""  # Tenant this user belongs to; empty only for the legacy single-client demo
+    all_branches: bool = False  # True = every branch of the client (allowed_branches is then empty)
 
     @property
     def is_multi_branch(self) -> bool:
-        return len(self.allowed_branches) > 1
+        """True for all-branch users and for users with more than one allowed branch."""
+        return self.all_branches or len(self.allowed_branches) > 1
 
     @property
     def branch_display(self) -> str:
         """Human-readable branch list for prompts."""
+        if self.all_branches:
+            return "ALL"
         return ", ".join(self.allowed_branches)
 
     def has_access(self, branch_code: str) -> bool:
         """Check if the user is authorized to access a specific branch."""
-        return branch_code in self.allowed_branches
+        return self.all_branches or branch_code in self.allowed_branches
 
     def validate_branch(self, branch_code: str | None) -> str | None:
         """Validate and enforce branch access.
@@ -54,6 +82,10 @@ class UserContext:
         """
         if branch_code is None:
             # No branch specified
+            if not self.all_branches and not self.allowed_branches:
+                raise PermissionError(
+                    f"Access denied: User '{self.full_name}' has no branch rights."
+                )
             if not self.is_multi_branch:
                 # Single-branch user: auto-scope to their only branch
                 return self.allowed_branches[0]
@@ -77,18 +109,22 @@ class UserContext:
             )
         return branch_code
 
-    def get_branch_filter_codes(self, branch_code: str | None) -> list[str]:
+    def get_branch_filter_codes(self, branch_code: str | None) -> list[str] | None:
         """Get the list of branch codes to filter by.
 
         For single-branch users: always returns their single branch.
         For multi-branch users with branch_code specified: returns that branch.
         For multi-branch users without branch_code: returns all allowed branches.
+        For all-branch users without branch_code: returns None, meaning no branch filter
+        (every branch of the client's own data source).
 
         This method ALWAYS validates access first.
         """
         validated = self.validate_branch(branch_code)
         if validated:
             return [validated]
+        if self.all_branches:
+            return None
         # Multi-branch, no specific branch requested: return all allowed
         return list(self.allowed_branches)
 
@@ -161,14 +197,10 @@ class UserService:
             ValueError: If the user_id is not found or has no branch assignments.
         """
         with self.db.engine.connect() as conn:
-            rows = conn.execute(
-                text(self._USER_BRANCH_QUERY), {"user_id": user_id}
-            ).fetchall()
+            rows = conn.execute(text(self._USER_BRANCH_QUERY), {"user_id": user_id}).fetchall()
 
         if not rows:
-            raise ValueError(
-                f"User '{user_id}' not found or has no active branch assignments."
-            )
+            raise ValueError(f"User '{user_id}' not found or has no active branch assignments.")
 
         full_name = rows[0][1]
         branches = tuple(sorted(set(str(r[2]) for r in rows)))

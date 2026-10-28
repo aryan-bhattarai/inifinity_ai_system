@@ -1,3 +1,24 @@
+"""Server implementation of the conversation log write repository.
+
+``SqlServerConversationRepository.add`` inserts one turn into ``dbo.conversation_turns`` with a
+single parameterized INSERT inside a transaction; all values are bound parameters. It needs only
+INSERT rights on that table (the table DDL is in ``database/migration/3_conversation_log.sql``).
+Timestamps are stored as naive UTC (DATETIME2), the model and cost lists are stored as JSON
+text, and any ``SQLAlchemyError`` is wrapped in ``ConversationLogWriteError``. Every row stores
+the record's ``client_id`` next to its ``user_id``; the column comes from
+``database/migration/4_conversation_log_client.sql``, which must be applied before this version
+is deployed (until then the INSERT fails and the turn is logged as not persisted).
+
+Depends on:
+    - ``app.models.conversation_turn``: ``ConversationTurnRecord``.
+    - ``app.repositories.conversation_repository``: the interface and write error.
+    - ``sqlalchemy``: ``text`` statement, ``Engine`` and error types.
+
+Used by:
+    - ``app.repositories.factory``: constructed with the audit engine.
+    - ``tests/test_conversation_log.py``: tested with a fake engine.
+"""
+
 import json
 from typing import Any
 
@@ -15,11 +36,11 @@ from app.repositories.conversation_repository import (
 INSERT_TURN_SQL = text(
     """
     INSERT INTO dbo.conversation_turns (
-        conversation_id, user_id, user_full_name, user_message, assistant_response,
+        conversation_id, client_id, user_id, user_full_name, user_message, assistant_response,
         route, status, created_at, latency_ms, input_tokens, output_tokens,
         total_tokens, cost_usd, models_used, llm_calls, pricing_version
     ) VALUES (
-        :conversation_id, :user_id, :user_full_name, :user_message, :assistant_response,
+        :conversation_id, :client_id, :user_id, :user_full_name, :user_message, :assistant_response,
         :route, :status, :created_at, :latency_ms, :input_tokens, :output_tokens,
         :total_tokens, :cost_usd, :models_used, :llm_calls, :pricing_version
     )
@@ -34,6 +55,11 @@ class SqlServerConversationRepository(ConversationLogRepository):
         self._engine = engine
 
     def add(self, record: ConversationTurnRecord) -> None:
+        """Insert one turn in its own transaction.
+
+        Raises:
+            ConversationLogWriteError: if the database rejects or fails the insert.
+        """
         try:
             with self._engine.begin() as connection:
                 connection.execute(INSERT_TURN_SQL, self._to_params(record))
@@ -44,8 +70,10 @@ class SqlServerConversationRepository(ConversationLogRepository):
 
     @staticmethod
     def _to_params(record: ConversationTurnRecord) -> dict[str, Any]:
+        """Map a record to bound parameters (naive UTC time, JSON text for lists)."""
         return {
             "conversation_id": record.conversation_id,
+            "client_id": record.client_id,
             "user_id": record.user_id,
             "user_full_name": record.user_full_name,
             "user_message": record.user_message,

@@ -1,16 +1,33 @@
-"""COPOMIS data tools with system-level branch access control.
+"""COPOMIS data tools with system-level tenant and branch access control.
 
-SECURITY ARCHITECTURE:
-- Every tool extracts `user_context` from the LangGraph RunnableConfig.
-- Branch access is ENFORCED at the tool level via UserContext.validate_branch().
-- Single-branch users are auto-scoped to their branch (even if AI omits branch_code).
-- Multi-branch users can query any of their allowed branches.
-- Unauthorized branch access raises PermissionError → returned as error to AI.
-- The AI NEVER decides access — the system does.
+Tool layer. Defines the ``@tool`` functions the LLM calls to read banking data (metric
+snapshot, balance trend, ratio snapshot, anomalies, CAGR, account info, date info) and
+their argument schemas. Every tool reads the ``user_context`` from the LangGraph
+``RunnableConfig``; without one it refuses to run (fail closed). The data source comes
+from the client id in that context, never from tool arguments. Branch access is enforced
+by ``UserContext`` (single-branch users are auto-scoped, multi-branch users limited to
+their branches, all-branch users query every branch of their own client). Denied access
+becomes an ``ACCESS_DENIED`` error string, not an exception. The AI never decides access,
+the system does. Results are JSON strings; empty results return an ``ERROR_NO_DATA_FOUND``
+message.
+
+Depends on:
+    - ``app.services.copomis_data_service``: ``CopomisDataService`` queries.
+    - ``app.services.user_service``: ``UserContext`` and branch validation.
+    - ``app.tenancy.data_source``: resolves the database for the user's client.
+    - ``langchain_core``, ``pydantic``: tool framework and schemas.
+
+Used by:
+    - ``app.tools``: builds ``copomis_tools`` and ``all_tools``.
+    - ``app.agent.nodes.*_executor_node``, ``report_orchestrator_node``,
+      ``date_resolver_node``: bind individual tools.
+
+Notes:
+    - Docstrings of the ``@tool`` functions and of the ``*Input`` schemas are sent to the
+      LLM. Do not change them without re-testing model behaviour.
 """
 
 import json
-from typing import Any
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -18,58 +35,51 @@ from pydantic import BaseModel, Field
 
 from app.services.copomis_data_service import CopomisDataService
 from app.services.user_service import UserContext
-
+from app.tenancy.data_source import UnknownDataSourceError, get_data_source_resolver
 
 # --- Helpers ---
 
-def _get_user_context(config: RunnableConfig) -> UserContext | None:
+
+def _get_user_context(config: RunnableConfig | None) -> UserContext:
     """Extract UserContext from LangGraph config.
 
     The user_context is injected into the graph state at entry by
     load_memory_node, and passed through config by the tool_execution_node.
+
+    Raises PermissionError when there is none: a tool never runs unscoped.
     """
-    configurable = config.get("configurable", {})
+    configurable = (config or {}).get("configurable", {})
     ctx_dict = configurable.get("user_context")
     if not ctx_dict:
-        return None
+        raise PermissionError("No authenticated user context")
     return UserContext(
         user_id=ctx_dict["user_id"],
         full_name=ctx_dict["full_name"],
         allowed_branches=tuple(ctx_dict["allowed_branches"]),
+        client_id=ctx_dict.get("client_id", ""),
+        all_branches=bool(ctx_dict.get("all_branches", False)),
     )
 
 
-def _enforce_branch(
-    branch_code: str | None, config: RunnableConfig
-) -> str | None:
-    """Validate and enforce branch access. Returns the validated branch_code.
+def _data_service(ctx: UserContext) -> CopomisDataService:
+    """Data service bound to the data source of the user's own client."""
+    try:
+        database = get_data_source_resolver().for_client(ctx.client_id)
+    except UnknownDataSourceError as exc:
+        raise PermissionError(str(exc)) from exc
+    return CopomisDataService(db=database)
 
-    For single-branch users: auto-scopes to their branch if none specified.
-    For multi-branch users: validates the requested branch against permissions.
 
+def _scoped_service(
+    branch_code: str | None, config: RunnableConfig | None
+) -> tuple[CopomisDataService, list[str] | None]:
+    """Service for the user's client plus the validated branch filter.
+
+    The filter is None only for all-branch users who asked for no specific branch.
     Raises PermissionError if access is denied.
     """
     ctx = _get_user_context(config)
-    if ctx is None:
-        # No user context (e.g., running from eval script without auth)
-        return branch_code
-    return ctx.validate_branch(branch_code)
-
-
-def _enforce_branch_list(
-    branch_code: str | None, config: RunnableConfig
-) -> list[str] | None:
-    """Get the list of branch codes to filter by.
-
-    Returns None if no user context (backward compat).
-    Otherwise returns the validated list of branches.
-    """
-    ctx = _get_user_context(config)
-    if ctx is None:
-        if branch_code:
-            return [branch_code]
-        return None
-    return ctx.get_branch_filter_codes(branch_code)
+    return _data_service(ctx), ctx.get_branch_filter_codes(branch_code)
 
 
 # --- Input Schemas ---
@@ -84,15 +94,9 @@ class MetricSnapshotInput(BaseModel):
     branch_code: str | None = Field(
         default=None, description="Branch code (e.g. '001'). Null=all accessible branches."
     )
-    date: str | None = Field(
-        default=None, description="Exact date in YYYY-MM-DD format."
-    )
-    from_date: str | None = Field(
-        default=None, description="Start date (YYYY-MM-DD) for a range."
-    )
-    to_date: str | None = Field(
-        default=None, description="End date (YYYY-MM-DD) for a range."
-    )
+    date: str | None = Field(default=None, description="Exact date in YYYY-MM-DD format.")
+    from_date: str | None = Field(default=None, description="Start date (YYYY-MM-DD) for a range.")
+    to_date: str | None = Field(default=None, description="End date (YYYY-MM-DD) for a range.")
 
 
 class BalanceTrendInput(BaseModel):
@@ -106,53 +110,30 @@ class BalanceTrendInput(BaseModel):
         default=None,
         description="Filter by category: 'ASSET', 'LIABILITY', 'EQUITY', 'INCOME', or 'EXPENSE'.",
     )
-    branch_code: str | None = Field(
-        default=None, description="Branch code (e.g. '001')."
-    )
-    from_date: str | None = Field(
-        default=None, description="Start date (YYYY-MM-DD)."
-    )
-    to_date: str | None = Field(
-        default=None, description="End date (YYYY-MM-DD)."
-    )
+    branch_code: str | None = Field(default=None, description="Branch code (e.g. '001').")
+    from_date: str | None = Field(default=None, description="Start date (YYYY-MM-DD).")
+    to_date: str | None = Field(default=None, description="End date (YYYY-MM-DD).")
 
 
 class RatioSnapshotInput(BaseModel):
     """Input schema for ratio snapshot retrieval."""
 
-    branch_code: str | None = Field(
-        default=None, description="Branch code (e.g. '001')."
-    )
-    date: str | None = Field(
-        default=None, description="Exact date (YYYY-MM-DD)."
-    )
-    from_date: str | None = Field(
-        default=None, description="Start date (YYYY-MM-DD)."
-    )
-    to_date: str | None = Field(
-        default=None, description="End date (YYYY-MM-DD)."
-    )
-
+    branch_code: str | None = Field(default=None, description="Branch code (e.g. '001').")
+    date: str | None = Field(default=None, description="Exact date (YYYY-MM-DD).")
+    from_date: str | None = Field(default=None, description="Start date (YYYY-MM-DD).")
+    to_date: str | None = Field(default=None, description="End date (YYYY-MM-DD).")
 
 
 class AnomalyInput(BaseModel):
     """Input schema for anomaly retrieval."""
 
-    date: str | None = Field(
-        default=None, description="Exact date (YYYY-MM-DD). Null=latest."
-    )
-    from_date: str | None = Field(
-        default=None, description="Start date (YYYY-MM-DD) for a range."
-    )
-    to_date: str | None = Field(
-        default=None, description="End date (YYYY-MM-DD) for a range."
-    )
+    date: str | None = Field(default=None, description="Exact date (YYYY-MM-DD). Null=latest.")
+    from_date: str | None = Field(default=None, description="Start date (YYYY-MM-DD) for a range.")
+    to_date: str | None = Field(default=None, description="End date (YYYY-MM-DD) for a range.")
     financial_category: str | None = Field(
         default=None, description="Filter by: 'ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'."
     )
-    branch_code: str | None = Field(
-        default=None, description="Branch code."
-    )
+    branch_code: str | None = Field(default=None, description="Branch code.")
     min_zscore: float = Field(
         default=2.0,
         description="Minimum absolute z-score threshold (default 2.0).",
@@ -162,12 +143,8 @@ class AnomalyInput(BaseModel):
 class CAGRInput(BaseModel):
     """Input schema for CAGR retrieval."""
 
-    metric_name: str = Field(
-        description="Metric name (e.g. 'Total Deposits', 'Total Loans')."
-    )
-    branch_code: str | None = Field(
-        default=None, description="Branch code."
-    )
+    metric_name: str = Field(description="Metric name (e.g. 'Total Deposits', 'Total Loans').")
+    branch_code: str | None = Field(default=None, description="Branch code.")
     period_years: int | None = Field(
         default=None, description="Growth period: 1, 3, 5, or 10 years."
     )
@@ -176,9 +153,7 @@ class CAGRInput(BaseModel):
 class AccountInfoInput(BaseModel):
     """Input schema for account head metadata lookup."""
 
-    head_code: str | None = Field(
-        default=None, description="Account head code (e.g. '30.1')."
-    )
+    head_code: str | None = Field(default=None, description="Account head code (e.g. '30.1').")
     financial_category: str | None = Field(
         default=None, description="Filter by: 'ASSET', 'LIABILITY', 'EQUITY', 'INCOME', 'EXPENSE'."
     )
@@ -191,15 +166,9 @@ class AccountInfoInput(BaseModel):
 class DateInfoInput(BaseModel):
     """Input schema for date info lookup."""
 
-    date_ad: str | None = Field(
-        default=None, description="English date (YYYY-MM-DD) to look up."
-    )
-    date_bs: str | None = Field(
-        default=None, description="Nepali BS date string to look up."
-    )
-    fiscal_year_bs: str | None = Field(
-        default=None, description="Fiscal year (e.g. '2081/82')."
-    )
+    date_ad: str | None = Field(default=None, description="English date (YYYY-MM-DD) to look up.")
+    date_bs: str | None = Field(default=None, description="Nepali BS date string to look up.")
+    fiscal_year_bs: str | None = Field(default=None, description="Fiscal year (e.g. '2081/82').")
     month_name_bs: str | None = Field(
         default=None, description="Nepali month name (e.g. 'KARTIK', 'SHRAWAN')."
     )
@@ -226,9 +195,8 @@ def get_metric_snapshot(
     Available metrics: Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit.
     CRITICAL: ONLY use this for these high-level aggregated KPIs.
     """
-    service = CopomisDataService()
     try:
-        validated_branches = _enforce_branch_list(branch_code, config or {})
+        service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_metric_snapshot(
             metric_name=metric_name,
             branch_code=validated_branches,
@@ -262,9 +230,8 @@ def get_balance_trend(
     Use get_account_info first to discover head_codes if needed.
     CRITICAL: NEVER use this for aggregated KPIs (e.g., "Total Deposits" or "Total Loans"). ONLY use this when analyzing a specific granular account head (e.g., head_code 30.1).
     """
-    service = CopomisDataService()
     try:
-        validated_branches = _enforce_branch_list(branch_code, config or {})
+        service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_balance_trend(
             head_code=head_code,
             financial_category=financial_category,
@@ -295,9 +262,8 @@ def get_ratio_snapshot(
     Fetch pre-computed financial ratios. Use `date` for point-in-time, OR use `from_date` and `to_date` for time-series trend.
     Includes: loan_to_deposit, liquid_assets_to_deposit, borrowing_to_deposit, loan_to_assets, investment_to_assets, expense_to_income, staff_expense_ratio, interest_income_ratio, cash_to_deposit, net_interest_income.
     """
-    service = CopomisDataService()
     try:
-        validated_branches = _enforce_branch_list(branch_code, config or {})
+        service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_ratio_snapshot(
             branch_code=validated_branches,
             date_ad=date,
@@ -329,9 +295,8 @@ def get_anomalies(
     Fetch account heads with statistical anomalies (z-score outliers, 12-month highs/lows).
     Returns: head_code, bal_current, avg_30d, zscore_30d, is_12m_high, is_12m_low, anomaly_type.
     """
-    service = CopomisDataService()
     try:
-        validated_branches = _enforce_branch_list(branch_code, config or {})
+        service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_anomalies(
             date_ad=date,
             from_date=from_date,
@@ -362,9 +327,8 @@ def get_cagr(
     Fetch compound annual growth rates (CAGR) for composite metrics.
     Returns: period_years (1/3/5/10), beginning_value, ending_value, cagr_pct.
     """
-    service = CopomisDataService()
     try:
-        validated_branches = _enforce_branch_list(branch_code, config or {})
+        service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_cagr(
             metric_name=metric_name,
             branch_code=validated_branches,
@@ -385,17 +349,19 @@ def get_account_info(
     head_code: str | None = None,
     financial_category: str | None = None,
     financial_subcategory: str | None = None,
+    *,
+    config: RunnableConfig = None,
 ) -> str:
     """
     Look up account head metadata: descriptions, hierarchy, financial category, and whether it is stock or flow (is_cumulative_fy).
-    
+
     CRITICAL SEARCH RULES:
     1. Prefer searching by `financial_subcategory` (e.g., 'Deposits', 'Loans') WITHOUT providing a `financial_category`.
     2. The database uses non-standard mappings (e.g., Deposits are under 'OTHER', not 'LIABILITY'). Guessing the category will often result in 0 rows.
     """
-    # Account metadata is not branch-sensitive — no access control needed
-    service = CopomisDataService()
+    # Account metadata is not branch-sensitive, but it is read from the user's own client
     try:
+        service = _data_service(_get_user_context(config))
         rows = service.get_account_head_info(
             head_code=head_code,
             financial_category=financial_category,
@@ -405,6 +371,8 @@ def get_account_info(
         if not rows or len(rows) == 0:
             return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch account info: {e!s}"})
 
@@ -415,14 +383,16 @@ def get_date_info(
     date_bs: str | None = None,
     fiscal_year_bs: str | None = None,
     month_name_bs: str | None = None,
+    *,
+    config: RunnableConfig = None,
 ) -> str:
     """
     Convert between BS (Bikram Sambat) and AD (Gregorian) dates. Look up fiscal year and month info.
     Use this when user mentions Nepali dates, fiscal years, or BS month names.
     """
-    # Date info is not branch-sensitive — no access control needed
-    service = CopomisDataService()
+    # Date info is not branch-sensitive, but it is read from the user's own client
     try:
+        service = _data_service(_get_user_context(config))
         rows = service.get_date_info(
             date_ad=date_ad,
             date_bs=date_bs,
@@ -433,9 +403,10 @@ def get_date_info(
         if not rows or len(rows) == 0:
             return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
         return json.dumps(rows, default=str, indent=2)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch date info: {e!s}"})
-
 
 
 # --- Exported Tool List ---

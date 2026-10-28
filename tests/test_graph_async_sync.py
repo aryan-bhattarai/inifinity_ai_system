@@ -1,3 +1,25 @@
+"""Smoke tests that the LangGraph agent compiles and runs on the sync and async paths.
+
+Covers ``build_graph`` compiling, and one conversational route executed with ``invoke``, ``ainvoke``
+and ``astream`` to prove the nodes work in both modes. The Guard security pipeline and the intent
+classifier client are patched with mocks (classifier routes to ``conversational_node``), so no
+gRPC Guard server and no LLM provider are called. Other nodes (memory, persistence) run as built.
+
+Production modules under test: ``app.agent.graph`` plus the nodes it wires
+(``security_node``, ``intent_classifier_node``, conversational path).
+
+Depends on:
+    - ``app.agent.graph``: ``build_graph``.
+    - ``unittest.mock``: patches ``SecurityPipeline`` and the classifier client getter.
+    - ``redis``: if not installed a ``MagicMock`` is put into ``sys.modules`` first.
+
+Used by:
+    - pytest / ``unittest`` discovery.
+
+Notes:
+    - The redis shim at the top must run before ``app.agent.graph`` is imported.
+"""
+
 import asyncio
 import sys
 import unittest
@@ -5,17 +27,19 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 # Provide mock for redis if not installed in the test environment
 try:
-    import redis
+    import redis  # noqa: F401  (availability probe)
 except ImportError:
     mock_redis = MagicMock()
     sys.modules["redis"] = mock_redis
 
-from langchain_core.messages import AIMessage, HumanMessage
+from langchain_core.messages import AIMessage
 
 from app.agent.graph import build_graph
 
 
 class TestGraphSyncAsync(unittest.TestCase):
+    """Graph compile and sync/async execution checks with mocked security and classifier."""
+
     def test_graph_compiles(self):
         graph = build_graph()
         self.assertIsNotNone(graph)
@@ -30,7 +54,9 @@ class TestGraphSyncAsync(unittest.TestCase):
 
         # Mock classifier client to route to conversational_node
         mock_client = MagicMock()
-        mock_resp = AIMessage(content='{"route": "conversational_node", "is_answerable": true, "suggested_chart": "none"}')
+        mock_resp = AIMessage(
+            content='{"route": "conversational_node", "is_answerable": true, "suggested_chart": "none"}'
+        )
         mock_client.invoke.return_value = mock_resp
         mock_client.ainvoke = AsyncMock(return_value=mock_resp)
         mock_client_getter.return_value = mock_client
@@ -41,7 +67,11 @@ class TestGraphSyncAsync(unittest.TestCase):
         config = {
             "configurable": {
                 "thread_id": "test_thread",
-                "user_context": {"user_id": "admin", "full_name": "Admin", "allowed_branches": ["001"]},
+                "user_context": {
+                    "user_id": "admin",
+                    "full_name": "Admin",
+                    "allowed_branches": ["001"],
+                },
             }
         }
 

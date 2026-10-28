@@ -1,3 +1,23 @@
+"""Immutable data carriers for LLM token usage and cost.
+
+Defines ``LLMCallUsage`` (tokens reported by the provider for one call), ``LLMCallCost`` (that
+usage plus its USD cost and whether a price was found) and ``TurnCost`` (aggregate for a whole
+conversation turn, including the pricing version used). All are frozen dataclasses with no
+behaviour beyond simple derived totals. Costs use ``Decimal`` to avoid float drift.
+
+Depends on:
+    - No project modules (stdlib ``dataclasses`` and ``decimal`` only).
+
+Used by:
+    - ``app.usage.callback``: builds ``LLMCallUsage`` records.
+    - ``app.usage.pricing``: builds ``LLMCallCost`` and ``TurnCost``.
+    - ``app.models.conversation_turn``: references ``LLMCallCost`` in the turn record.
+    - ``tests/test_usage_and_cost.py``, ``tests/test_conversation_log.py``: build usages.
+
+Notes:
+    - ``UNKNOWN_MODEL_NAME`` is the sentinel used when the provider reports no model name.
+"""
+
 from dataclasses import dataclass
 from decimal import Decimal
 
@@ -15,6 +35,7 @@ class LLMCallUsage:
 
     @property
     def total_tokens(self) -> int:
+        """Input plus output tokens for this call."""
         return self.input_tokens + self.output_tokens
 
 
@@ -39,10 +60,12 @@ class TurnCost:
 
     @property
     def total_tokens(self) -> int:
+        """Input plus output tokens across all calls in the turn."""
         return self.input_tokens + self.output_tokens
 
     @property
     def models_used(self) -> tuple[str, ...]:
+        """Distinct model names used in the turn, in first-use order."""
         seen: dict[str, None] = {}
         for call in self.calls:
             seen.setdefault(call.usage.model, None)

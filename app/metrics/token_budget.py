@@ -1,3 +1,23 @@
+"""Token estimation, cumulative usage tracking and budget checks.
+
+``TokenBudgetService`` estimates token counts for text with tiktoken (default ``cl100k_base``)
+and falls back to roughly 4 characters per token if the encoder cannot be loaded. It accumulates
+input and output totals across calls, answers ``check_budget`` against an optional maximum, and
+builds LangSmith-style tracing metadata. These are local estimates and are independent of the
+provider-reported usage handled in ``app.usage``.
+
+Depends on:
+    - ``tiktoken``: token encoding for estimates.
+
+Used by:
+    - ``tests/test_metrics.py``: unit tests.
+    - No production importers in ``app/``.
+
+Notes:
+    - ``max_token_budget=None`` means unlimited; ``check_budget`` then always returns True.
+    - Counters are plain ints without locking.
+"""
+
 from typing import Any
 
 import tiktoken

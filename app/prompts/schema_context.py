@@ -1,6 +1,22 @@
-"""
-Modular schema context strings injected into LLM prompts.
-Each executor imports ONLY the blocks it needs to minimize token usage.
+"""Shared prompt blocks injected into the executor system prompts.
+
+Agent graph prompt layer. Holds reusable text constants: ``SUPPORTED_METRICS`` (exact
+metric names), ``STOCK_VS_FLOW_RULES``, ``NEPAL_CALENDAR_RULES`` (BS months and fiscal
+year), ``CONTEXT_HANDLING_RULES``, ``BRANCH_CONTEXT_RULES`` and ``EXECUTOR_BASE_RULES``
+(formatting and number anti-corruption rules). Each executor imports only the blocks it
+needs to keep token usage low.
+
+Depends on:
+
+Used by:
+    - ``app.prompts.*_prompt``: each prompt builder embeds the blocks it needs.
+    - ``app.prompts.agent_prompts``: re-exports some blocks for the graph nodes.
+
+Notes:
+    - ``EXECUTOR_BASE_RULES`` is an f-string that embeds ``BRANCH_CONTEXT_RULES``, so every
+      executor prompt carries the branch access rules. It must stay an f-string and
+      ``BRANCH_CONTEXT_RULES`` must be defined above it. Any new literal ``{`` or ``}`` in it
+      has to be doubled.
 """
 
 SUPPORTED_METRICS = """SUPPORTED METRICS (use exact strings):
@@ -42,5 +58,5 @@ PRESENTATION GUIDELINES:
 - Use bold for key metrics and numbers. Use ### headers and bullet points to structure complex info.
 - CRITICAL ANTI-CORRUPTION RULE: Copy numeric values EXACTLY as they appear in the data. Do NOT round, recalculate, alter digits, or manually insert commas (e.g., if data says 40474592.72, write Rs. 40474592.72). LLMs hallucinate digits when doing Indian comma formatting, so DO NOT add commas yourself.
 
-{{BRANCH_CONTEXT_RULES}}
+{BRANCH_CONTEXT_RULES}
 """

@@ -1,3 +1,18 @@
+"""Factory that builds the ``CostCalculator`` from the externally configured pricing file.
+
+Keeps pricing configuration out of business logic: the path comes from the ``MODEL_PRICING_FILE``
+setting and is resolved against the project root when relative. A missing or unreadable file does
+not raise; ``PricingTable.from_file`` logs the error and yields an empty table so costs are
+recorded as 0.
+
+Depends on:
+    - ``app.config``: ``get_settings`` for ``MODEL_PRICING_FILE``.
+    - ``app.usage.pricing``: ``CostCalculator`` and ``PricingTable``.
+
+Used by:
+    - ``app.agent.graph``: builds the calculator injected into the persistence node.
+"""
+
 from pathlib import Path
 
 from app.config import get_settings

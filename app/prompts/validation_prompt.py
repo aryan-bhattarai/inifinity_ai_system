@@ -1,9 +1,32 @@
+"""System prompt for the Data Quality and Validation executor.
+
+Agent graph prompt layer. ``get_validation_prompt`` returns the system prompt string
+for the Data Quality and Validation
+executor: its job description, tool-usage strategy and the shared rule blocks.
+It asks the model to flag impossible financial states for IT review.
+The anchor date is read at call time so the model always knows today's date. The text is
+plain prompt content with no user data or secrets.
+
+Depends on:
+    - ``app.prompts.schema_context``: shared rule blocks appended to the prompt.
+    - ``app.services.copomis_data_service``: ``get_dynamic_anchor_date`` for today.
+
+Used by:
+    - ``app.agent.nodes.validation_executor_node``:
+      calls ``get_validation_prompt`` to build the executor system prompt.
+
+Notes:
+    - Prompt text is behaviour: edit it only deliberately, it changes model output.
+"""
+
+from app.prompts.schema_context import EXECUTOR_BASE_RULES, NEPAL_CALENDAR_RULES
 from app.services.copomis_data_service import get_dynamic_anchor_date
-from app.prompts.schema_context import NEPAL_CALENDAR_RULES, EXECUTOR_BASE_RULES
+
 
 def get_validation_prompt() -> str:
+    """Return the validation executor system prompt with today's anchor date injected."""
     current_date = get_dynamic_anchor_date()
-    
+
     return f"""You are the Data Quality & Validation Auditor for COPOMIS banking analytics.
 Today is {current_date} (AD).
 

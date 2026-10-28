@@ -1,3 +1,39 @@
+"""Conversation audit logging: append one record per turn to the conversation log.
+
+Agent graph node after output handling. ``create_persist_conversation_node`` returns the node
+closure bound to a ``ConversationLogRepository`` (may be None, which disables logging) and a
+``CostCalculator``. The node builds a ``ConversationTurnRecord`` with user, message,
+response, route, status, latency, token counts, cost and models used, and calls
+``repository.add``. Status is ``SECURITY_BLOCKED`` on a security violation, ``ERROR`` when
+the retry budget was hit, otherwise ``OK``. Input blocked by the security gate is replaced by
+a placeholder, because it was never sanitised and must not be stored raw. Persistence
+failures are logged and never reach the user.
+
+State keys:
+    - Reads: ``messages``, ``final_output``, ``route``, ``security_violation``,
+      ``tool_retries``, ``user_context`` (user id, display name, client id); config keys for
+      conversation id, turn start time, usage collector and user context fallback.
+    - Writes: nothing (returns an empty update).
+
+Depends on:
+    - ``app.agent.config_keys``: config key names.
+    - ``app.agent.state``: ``AgentState``.
+    - ``app.config``: ``MAX_TOOL_RETRIES``.
+    - ``app.models.conversation_turn``: ``ConversationTurnRecord`` and ``TurnStatus``.
+    - ``app.repositories.conversation_repository``: repository interface and write error.
+    - ``app.usage.pricing``: ``CostCalculator`` for tokens and cost.
+    - ``app.logger``: structured logger interface and console implementation.
+
+Used by:
+    - ``app.agent.graph``: node ``persist_conversation_node``; next node is
+      ``save_memory_node``.
+    - ``tests/test_conversation_log.py``: tests record building and failure handling.
+
+Notes:
+    - An input violation is inferred from an empty ``route`` (set only after classification).
+    - Any exception while persisting is caught so auditing cannot break the response.
+"""
+
 import uuid
 from collections.abc import Callable
 from datetime import datetime, timezone
@@ -68,9 +104,8 @@ def create_persist_conversation_node(
     """
     log = logger or ConsoleLogger("LangGraph_nodes")
 
-    def persist_conversation_node(
-        state: AgentState, config: RunnableConfig
-    ) -> dict[str, Any]:
+    def persist_conversation_node(state: AgentState, config: RunnableConfig) -> dict[str, Any]:
+        """Append this turn to the log; log and swallow any failure."""
         if repository is None:
             return {}
         try:
@@ -87,6 +122,7 @@ def create_persist_conversation_node(
 def _build_record(
     state: AgentState, config: RunnableConfig, cost_calculator: CostCalculator
 ) -> ConversationTurnRecord:
+    """Assemble the ``ConversationTurnRecord`` for the finished turn from state and config."""
     configurable = config.get("configurable", {})
     user_context = state.get("user_context") or configurable.get(USER_CONTEXT_KEY, {})
     collector = configurable.get(USAGE_COLLECTOR_KEY)
@@ -98,6 +134,7 @@ def _build_record(
 
     return ConversationTurnRecord(
         conversation_id=configurable.get(CONVERSATION_ID_KEY) or str(uuid.uuid4()),
+        client_id=str(user_context.get("client_id", "")),
         user_id=str(user_context.get("user_id", "")),
         user_full_name=str(user_context.get("full_name", "")),
         user_message=_resolve_user_message(state, status),

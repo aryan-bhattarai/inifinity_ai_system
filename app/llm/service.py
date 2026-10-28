@@ -1,3 +1,36 @@
+"""LLM service gateway: unified generation and streaming with timeout, circuit breaker and failover.
+
+``LLMService`` is the single entry point agent nodes use to call a language model. It holds a
+primary and an optional secondary ``BaseChatModel`` (built through ``LLMFactory`` from external
+settings, or injected for tests) and offers ``invoke``, ``ainvoke``, ``stream``, ``astream`` and
+``bind_tools``. On a primary error or timeout it fails over to the secondary provider; if both
+fail it raises ``RuntimeError``. Async calls enforce ``asyncio.wait_for`` timeouts. A circuit
+breaker counts consecutive primary failures and, once the configured threshold is reached, routes
+calls straight to the secondary until the cooldown elapses; the next call is then a canary trial
+and a success resets the breaker. Streaming only fails over if the primary failed before yielding
+any chunk; a mid-stream error is re-raised. ``_normalize_config`` makes sure a
+``presenter_callback`` from the run config is registered as a callback.
+
+Depends on:
+    - ``app.config``: ``get_settings`` for providers, models, timeouts, retries and breaker limits.
+    - ``app.llm.factory``: ``LLMFactory`` to create the clients.
+    - ``app.logger.base``: ``Logger`` interface.
+    - ``app.logger.console``: default ``ConsoleLogger``.
+    - ``langchain_core``: chat model, message and runnable config types.
+
+Used by:
+    - ``app.agent.nodes`` executors (anomaly, balance, comparison, date_resolver, ratio,
+      report_orchestrator, trend, validation): call the model through it.
+    - ``tests/test_llm_service.py``: failover and circuit breaker tests with fake clients.
+
+Notes:
+    - Circuit breaker state is class-level and shared by all instances in the process; it tracks
+      the primary provider only and is not guarded by a lock.
+    - Messages and responses are not logged; only error text and durations are.
+    - The sync ``invoke`` relies on the client's own timeout (set at creation), not on
+      ``asyncio.wait_for``.
+"""
+
 import asyncio
 import time
 from collections.abc import AsyncIterator, Iterator
@@ -14,9 +47,9 @@ from app.logger.console import ConsoleLogger
 
 
 class LLMService:
-    """Enterprise LLM Service Gateway providing unified generation, streaming,
+    """Gateway over a primary and secondary chat model with timeouts, circuit breaker and failover.
 
-    strict timeout enforcement, circuit-breaking, and rapid failover.
+    The circuit breaker counters are class attributes shared by every instance.
     """
 
     # Shared Circuit Breaker state across all service instances
@@ -32,30 +65,31 @@ class LLMService:
         secondary_timeout: float | None = None,
         max_retries: int | None = None,
     ) -> None:
+        """Create the service.
+
+        Args:
+            primary_client: Injected primary model; built from settings when omitted.
+            secondary_client: Injected fallback model; built from settings when omitted. If its
+                creation fails, the failure is logged and no fallback is available.
+            logger: Logger to use; defaults to a console logger.
+            primary_timeout: Seconds before a primary async call is abandoned; settings default.
+            secondary_timeout: Seconds before a secondary async call is abandoned; settings default.
+            max_retries: Provider-level retries passed to the clients; settings default.
+        """
         self.settings = get_settings()
         self.logger = logger or ConsoleLogger(name="LLM_Service")
 
         self.primary_timeout = (
-            primary_timeout
-            if primary_timeout is not None
-            else self.settings.PRIMARY_LLM_TIMEOUT
+            primary_timeout if primary_timeout is not None else self.settings.PRIMARY_LLM_TIMEOUT
         )
         self.secondary_timeout = (
             secondary_timeout
             if secondary_timeout is not None
             else self.settings.SECONDARY_LLM_TIMEOUT
         )
-        self.max_retries = (
-            max_retries
-            if max_retries is not None
-            else self.settings.LLM_MAX_RETRIES
-        )
-        self.circuit_breaker_failures = (
-            self.settings.LLM_CIRCUIT_BREAKER_FAILURES
-        )
-        self.circuit_breaker_cooldown = (
-            self.settings.LLM_CIRCUIT_BREAKER_COOLDOWN
-        )
+        self.max_retries = max_retries if max_retries is not None else self.settings.LLM_MAX_RETRIES
+        self.circuit_breaker_failures = self.settings.LLM_CIRCUIT_BREAKER_FAILURES
+        self.circuit_breaker_cooldown = self.settings.LLM_CIRCUIT_BREAKER_COOLDOWN
 
         # Initialize primary client
         if primary_client:
@@ -95,9 +129,7 @@ class LLMService:
     # --- Circuit Breaker Utilities ---
 
     @classmethod
-    def is_primary_circuit_open(
-        cls, threshold: int = 3, cooldown: float = 60.0
-    ) -> bool:
+    def is_primary_circuit_open(cls, threshold: int = 3, cooldown: float = 60.0) -> bool:
         """Returns True if the primary provider has had consecutive failures and is in cooldown."""
         if cls._primary_failure_count >= threshold:
             elapsed = time.time() - cls._primary_last_failure_time
@@ -126,22 +158,16 @@ class LLMService:
 
     # --- Tool Binding ---
 
-    def bind_tools(
-        self, tools: list[Any], tool_choice: str | None = None
-    ) -> None:
+    def bind_tools(self, tools: list[Any], tool_choice: str | None = None) -> None:
         """Bind LangChain tools to both primary and secondary LLM clients."""
         kwargs = {}
         if tool_choice:
             kwargs["tool_choice"] = tool_choice
 
         if self.primary_client:
-            self.primary_client = self.primary_client.bind_tools(
-                tools, **kwargs
-            )
+            self.primary_client = self.primary_client.bind_tools(tools, **kwargs)
         if self.secondary_client:
-            self.secondary_client = self.secondary_client.bind_tools(
-                tools, **kwargs
-            )
+            self.secondary_client = self.secondary_client.bind_tools(tools, **kwargs)
 
     @staticmethod
     def _normalize_config(config: RunnableConfig | None) -> RunnableConfig | None:
@@ -195,9 +221,7 @@ class LLMService:
 
         try:
             start_t = time.perf_counter()
-            response = self.primary_client.invoke(
-                messages, config=config, **kwargs
-            )
+            response = self.primary_client.invoke(messages, config=config, **kwargs)
             elapsed_ms = (time.perf_counter() - start_t) * 1000.0
             self.record_primary_success()
             self.logger.debug(
@@ -215,9 +239,7 @@ class LLMService:
                     "consecutive_failures": self._primary_failure_count,
                 },
             )
-            return self._invoke_secondary(
-                messages, config, primary_err=primary_err, **kwargs
-            )
+            return self._invoke_secondary(messages, config, primary_err=primary_err, **kwargs)
 
     def _invoke_secondary(
         self,
@@ -237,9 +259,7 @@ class LLMService:
 
         try:
             start_t = time.perf_counter()
-            response = self.secondary_client.invoke(
-                messages, config=config, **kwargs
-            )
+            response = self.secondary_client.invoke(messages, config=config, **kwargs)
             elapsed_ms = (time.perf_counter() - start_t) * 1000.0
             self.logger.info(
                 f"Secondary fallback LLM succeeded in {elapsed_ms:.1f}ms",
@@ -292,9 +312,7 @@ class LLMService:
 
         except TimeoutError:
             self.record_primary_failure()
-            primary_err = TimeoutError(
-                f"Primary LLM timed out after {self.primary_timeout}s"
-            )
+            primary_err = TimeoutError(f"Primary LLM timed out after {self.primary_timeout}s")
             self.logger.warning(
                 f"Primary LLM timed out ({self.primary_timeout}s). Falling back immediately to secondary provider...",
                 metadata={"consecutive_failures": self._primary_failure_count},
@@ -335,9 +353,7 @@ class LLMService:
         try:
             start_t = time.perf_counter()
             response = await asyncio.wait_for(
-                self.secondary_client.ainvoke(
-                    messages, config=config, **kwargs
-                ),
+                self.secondary_client.ainvoke(messages, config=config, **kwargs),
                 timeout=self.secondary_timeout,
             )
             elapsed_ms = (time.perf_counter() - start_t) * 1000.0
@@ -346,7 +362,7 @@ class LLMService:
                 metadata={"duration_ms": elapsed_ms},
             )
             return response
-        except TimeoutError as timeout_err:
+        except TimeoutError:
             secondary_timeout_err = TimeoutError(
                 f"Secondary fallback LLM also timed out after {self.secondary_timeout}s"
             )
@@ -384,16 +400,12 @@ class LLMService:
             self.logger.warning(
                 "Primary provider circuit is OPEN. Streaming directly from secondary provider."
             )
-            yield from self.secondary_client.stream(
-                messages, config=config, **kwargs
-            )
+            yield from self.secondary_client.stream(messages, config=config, **kwargs)
             return
 
         yielded_any = False
         try:
-            for chunk in self.primary_client.stream(
-                messages, config=config, **kwargs
-            ):
+            for chunk in self.primary_client.stream(messages, config=config, **kwargs):
                 yielded_any = True
                 yield chunk
             self.record_primary_success()
@@ -405,13 +417,9 @@ class LLMService:
                     f"Primary stream failed before yielding: {primary_err}. Failing over to secondary stream...",
                     metadata={"primary_error": str(primary_err)},
                 )
-                yield from self.secondary_client.stream(
-                    messages, config=config, **kwargs
-                )
+                yield from self.secondary_client.stream(messages, config=config, **kwargs)
             else:
-                self.logger.error(
-                    f"Primary stream error mid-generation: {primary_err}"
-                )
+                self.logger.error(f"Primary stream error mid-generation: {primary_err}")
                 raise
 
     # --- Asynchronous Streaming ---
@@ -432,17 +440,13 @@ class LLMService:
             self.logger.warning(
                 "Primary provider circuit is OPEN. Streaming async directly from secondary provider."
             )
-            async for chunk in self.secondary_client.astream(
-                messages, config=config, **kwargs
-            ):
+            async for chunk in self.secondary_client.astream(messages, config=config, **kwargs):
                 yield chunk
             return
 
         yielded_any = False
         try:
-            async for chunk in self.primary_client.astream(
-                messages, config=config, **kwargs
-            ):
+            async for chunk in self.primary_client.astream(messages, config=config, **kwargs):
                 yielded_any = True
                 yield chunk
             self.record_primary_success()
@@ -454,12 +458,8 @@ class LLMService:
                     f"Primary async stream failed before yielding: {primary_err}. Failing over to secondary stream...",
                     metadata={"primary_error": str(primary_err)},
                 )
-                async for chunk in self.secondary_client.astream(
-                    messages, config=config, **kwargs
-                ):
+                async for chunk in self.secondary_client.astream(messages, config=config, **kwargs):
                     yield chunk
             else:
-                self.logger.error(
-                    f"Primary async stream error mid-generation: {primary_err}"
-                )
+                self.logger.error(f"Primary async stream error mid-generation: {primary_err}")
                 raise

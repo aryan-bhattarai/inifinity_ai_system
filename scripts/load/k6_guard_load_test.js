@@ -18,7 +18,10 @@ client.load(['../../proto'], 'analytics_guard.proto');
 const testData = JSON.parse(open('./payloads.json'));
 
 const TARGET_HOST = __ENV.GRPC_HOST || '10.3.5.12:50051';
-const AUTH_TOKEN = __ENV.GRPC_TOKEN || 'super-secret-token';
+const AUTH_TOKEN = __ENV.GRPC_TOKEN; // required: never hardcode the guard token
+if (!AUTH_TOKEN) {
+  throw new Error('Set GRPC_TOKEN (the LLM_GUARD_GRPC_TOKEN value) when running this test.');
+}
 const TEST_PROFILE = __ENV.PROFILE || 'load'; // 'smoke', 'load', 'stress', 'soak'
 
 // Define Execution Profiles

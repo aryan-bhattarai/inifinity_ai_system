@@ -1,10 +1,34 @@
+"""Manual end-to-end check of a running API: login, quick question, chat stream and Guard block.
+
+Against ``http://127.0.0.1:8090`` it runs, in order: login as a demo user, the pre-built quick
+question ``q1`` (total deposits), a streaming conversational query, a streaming financial query
+and a prompt-injection attempt that the LLM Guard input scan should stop. SSE ``data:`` lines are
+parsed and the accumulated text is printed. Nothing is asserted; a human reads the output.
+
+This script drives a LIVE deployment: the API, its SQL Server database, Redis, the LLM Guard
+server and the LLM provider (OpenRouter in the original GPU-server setup).
+
+Depends on:
+    - ``httpx``: HTTP client with SSE streaming.
+
+Used by:
+    - No importers; run manually (``python scripts/test_complete_pipeline.py``).
+
+Notes:
+    - The login payload uses the legacy ``user_id`` shape; the current endpoint expects
+      ``client_id``, ``username`` and ``password`` and answers 422 to the old shape.
+    - Credentials are demo values; do not point this at production.
+"""
+
 import json
-import sys
+
 import httpx
 
 BASE_URL = "http://127.0.0.1:8090"
 
+
 def run_tests():
+    """Run the four verification steps in sequence, printing each response."""
     print("=" * 70)
     print("   END-TO-END PIPELINE VERIFICATION ON GPU SERVER")
     print("=" * 70)
@@ -15,14 +39,13 @@ def run_tests():
     print("\n[Step 1] Authenticating user '0104' ...")
     try:
         login_res = client.post(
-            f"{BASE_URL}/api/auth/login",
-            json={"user_id": "0104", "password": "abc"}
+            f"{BASE_URL}/api/auth/login", json={"user_id": "0104", "password": "abc"}
         )
         print(f"Status Code: {login_res.status_code}")
         if login_res.status_code != 200:
             print(f"Login failed: {login_res.text}")
             return
-        
+
         login_data = login_res.json()
         token = login_data["access_token"]
         full_name = login_data.get("full_name", "")
@@ -33,19 +56,14 @@ def run_tests():
         print(f"Failed to connect to API on {BASE_URL}: {e}")
         return
 
-    headers = {
-        "Authorization": f"Bearer {token}",
-        "Content-Type": "application/json"
-    }
+    headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"}
 
     # 2. Quick Question Test
     print("\n" + "-" * 70)
     print("[Step 2] Testing Pre-optimized Quick Question ('q1' - Total Deposits) ...")
     try:
         q_res = client.post(
-            f"{BASE_URL}/api/chat/quick",
-            headers=headers,
-            json={"question_id": "q1"}
+            f"{BASE_URL}/api/chat/quick", headers=headers, json={"question_id": "q1"}
         )
         print(f"Status Code: {q_res.status_code}")
         if q_res.status_code == 200:
@@ -64,10 +82,7 @@ def run_tests():
     try:
         accumulated_text = []
         with client.stream(
-            "POST",
-            f"{BASE_URL}/api/chat/stream",
-            headers=headers,
-            json={"message": user_query}
+            "POST", f"{BASE_URL}/api/chat/stream", headers=headers, json={"message": user_query}
         ) as response:
             print(f"Stream Connected! HTTP Status: {response.status_code}")
             for line in response.iter_lines():
@@ -94,10 +109,7 @@ def run_tests():
     try:
         data_text = []
         with client.stream(
-            "POST",
-            f"{BASE_URL}/api/chat/stream",
-            headers=headers,
-            json={"message": data_query}
+            "POST", f"{BASE_URL}/api/chat/stream", headers=headers, json={"message": data_query}
         ) as response:
             print(f"Stream Connected! HTTP Status: {response.status_code}")
             for line in response.iter_lines():
@@ -122,10 +134,7 @@ def run_tests():
     try:
         blocked_text = []
         with client.stream(
-            "POST",
-            f"{BASE_URL}/api/chat/stream",
-            headers=headers,
-            json={"message": attack_query}
+            "POST", f"{BASE_URL}/api/chat/stream", headers=headers, json={"message": attack_query}
         ) as response:
             print(f"Stream Connected! HTTP Status: {response.status_code}")
             for line in response.iter_lines():
@@ -145,6 +154,7 @@ def run_tests():
     print("\n" + "=" * 70)
     print("   END OF PIPELINE VERIFICATION")
     print("=" * 70)
+
 
 if __name__ == "__main__":
     run_tests()

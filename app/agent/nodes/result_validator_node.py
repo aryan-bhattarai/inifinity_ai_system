@@ -1,3 +1,33 @@
+"""Result validator: sanity-check tool output and maintain the retry and call budgets.
+
+Agent graph node after ``tool_execution_node``. ``result_validator_node`` inspects the latest
+trailing ``ToolMessage`` batch: JSON objects with an ``error`` key, error-looking text and
+empty results count as failures; percentage-like fields above 500 in absolute value are
+logged as suspicious. It always increments ``total_tool_calls`` and, on failure or empty data
+(below the limit), also increments ``tool_retries``. ``route_from_validator`` in
+``app.agent.graph`` reads both counters to loop back to the executor, give up, or present
+what exists.
+
+State keys:
+    - Reads: ``messages``, ``tool_retries``, ``total_tool_calls``.
+    - Writes: ``tool_retries``, ``total_tool_calls``. Notes are only logged, never added to
+      the state or shown to the model.
+
+Depends on:
+    - ``app.agent.state``: ``AgentState``.
+    - ``app.config``: ``MAX_TOOL_RETRIES``, read at import time.
+    - ``app.logger.console``: ``ConsoleLogger``.
+    - ``langchain_core``: ``ToolMessage`` (imported inside the function).
+
+Used by:
+    - ``app.agent.graph``: node ``result_validator_node``, followed by
+      ``route_from_validator``.
+
+Notes:
+    - Plain-text results are treated as errors if they contain "Error" or "ERROR".
+    - The counters are not reset per turn here; they exist only in the state of a run.
+"""
+
 from typing import Any
 
 from app.agent.state import AgentState
@@ -78,9 +108,7 @@ def result_validator_node(state: AgentState) -> dict[str, Any]:
                     validation_notes.append(f"Tool error (text): {execution_error}")
 
     if all_empty and not execution_error:
-        validation_notes.append(
-            "No data was returned for the specified query parameters."
-        )
+        validation_notes.append("No data was returned for the specified query parameters.")
 
     # Log validation results
     if validation_notes:
