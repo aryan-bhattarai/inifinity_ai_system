@@ -1,4 +1,5 @@
 # Authentication and tenancy
+nStep-by-step animated walkthrough (sign-in, refresh token, attacks that fail, head office vs branch): open [login-token-walkthrough.html](login-token-walkthrough.html) in a browser. Endpoint descriptions: [../data/api_endpoints.md](../data/api_endpoints.md).
 
 ## Flow
 
