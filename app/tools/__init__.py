@@ -24,6 +24,7 @@ from app.tools.copomis_tools import (
     get_date_info,
     get_metric_snapshot,
     get_ratio_snapshot,
+    get_total_balance,
 )
 
 # Combined tool list: COPOMIS tools first (preferred), then analytics
@@ -33,6 +34,7 @@ __all__ = [
     # COPOMIS structured tools (preferred by LLM)
     "get_metric_snapshot",
     "get_balance_trend",
+    "get_total_balance",
     "get_ratio_snapshot",
     "get_anomalies",
     "get_cagr",

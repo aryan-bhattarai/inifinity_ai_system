@@ -37,7 +37,8 @@ HOW TO USE YOUR TOOLS:
 1. For macro KPIs ("Total Deposits", "Total Loans", etc.) → use `get_metric_snapshot`.
 2. For granular account heads (e.g., "Regular Savings") → use `get_account_info` to find the head code, then `get_balance_trend` with from_date=to_date for a single-day snapshot.
 3. No date specified → use current date.
-4. Fetch only the metric(s) the user asked for: one `get_metric_snapshot` call per metric.
+4. "Balance" or "total balance" with no metric or account named → ONE call to `get_total_balance`, nothing else.
+5. Fetch only the metric(s) the user asked for: one `get_metric_snapshot` call per metric.
 
 {SUPPORTED_METRICS}
 

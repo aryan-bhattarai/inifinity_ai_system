@@ -36,6 +36,7 @@ FLOW metrics (cumulative since the start of the fiscal year; reset at the new ye
 - Total Income and Total Expenses: sum of the income / expense heads.
 - Net Interest Income: interest income minus interest expense.
 - Net Profit: Total Income minus Total Expenses.
+BALANCE: the word "balance" or "total balance" on its own means the sum of everything inside the 90.* account heads (Bank Balance). It is not Total Assets, Total Deposits or any other metric above.
 FETCHING RULE: fetch only the metrics the user named or clearly asked for. Never fetch related metrics "for context". Totals such as Total Assets, Total Liabilities and Net Profit are already computed in the database: do not rebuild them from their parts."""
 
 STOCK_VS_FLOW_RULES = """STOCK VS FLOW & TRENDS:

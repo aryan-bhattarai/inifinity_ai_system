@@ -49,6 +49,7 @@ from app.tools.copomis_tools import (
     get_balance_trend,
     get_date_info,
     get_metric_snapshot,
+    get_total_balance,
 )
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -65,6 +66,7 @@ def _prepare_balance_call(state: AgentState):
         [
             get_metric_snapshot,
             get_balance_trend,
+            get_total_balance,
             get_date_info,
             get_account_info,
             generate_analytical_chart,

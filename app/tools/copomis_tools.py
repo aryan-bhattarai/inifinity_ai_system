@@ -37,6 +37,10 @@ from app.services.copomis_data_service import CopomisDataService
 from app.services.user_service import UserContext
 from app.tenancy.data_source import UnknownDataSourceError, get_data_source_resolver
 
+# The account group that defines "balance": the 90.* heads (Bank Balance).
+TOTAL_BALANCE_GROUP = "90"
+TOTAL_BALANCE_DEFINITION = "Sum of all account heads 90.* (Bank Balance: 90.1 to 90.5)"
+
 # Columns sent to the model. The Nepali date columns are left out: dates are converted with
 # get_date_info, and every extra column costs tokens on every row.
 SNAPSHOT_COLUMNS = [
@@ -147,6 +151,15 @@ class BalanceTrendInput(BaseModel):
     branch_code: str | None = Field(default=None, description="Branch code (e.g. '001').")
     from_date: str | None = Field(default=None, description="Start date (YYYY-MM-DD).")
     to_date: str | None = Field(default=None, description="End date (YYYY-MM-DD).")
+
+
+class TotalBalanceInput(BaseModel):
+    """Input schema for the total balance."""
+
+    branch_code: str | None = Field(default=None, description="Branch code (e.g. '001').")
+    date: str | None = Field(
+        default=None, description="Exact date (YYYY-MM-DD). Omit for the latest date."
+    )
 
 
 class RatioSnapshotInput(BaseModel):
@@ -283,6 +296,42 @@ def get_balance_trend(
         return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch balance trend: {e!s}"})
+
+
+@tool("get_total_balance", args_schema=TotalBalanceInput)
+def get_total_balance(
+    branch_code: str | None = None,
+    date: str | None = None,
+    *,
+    config: RunnableConfig = None,
+) -> str:
+    """
+    The user's BALANCE: the sum of everything inside the 90.* account heads (Bank Balance).
+    Use this when the user asks for "balance" or "total balance" without naming another metric or
+    account head. One call answers it: do not fetch other metrics for it.
+    Returns: total_balance over the branches you may see, plus the amount of each branch.
+    """
+    try:
+        service, validated_branches = _scoped_service(branch_code, config)
+        rows = service.get_group_balance(
+            TOTAL_BALANCE_GROUP, date_ad=date, branch_code=validated_branches
+        )
+        if not rows:
+            return "ERROR_NO_DATA_FOUND: The database returned no records for this date/filter. You MUST explicitly tell the user that the data is missing or unavailable."
+        result = {
+            "definition": TOTAL_BALANCE_DEFINITION,
+            "date_ad": rows[0]["date_ad"],
+            "total_balance": sum(row["balance"] or 0 for row in rows),
+        }
+        if len(rows) > 1:
+            result["by_branch"] = [
+                {"branch_code": row["branch_code"], "balance": row["balance"]} for row in rows
+            ]
+        return json.dumps(result, default=str)
+    except PermissionError as e:
+        return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
+    except Exception as e:
+        return json.dumps({"error": f"Failed to fetch total balance: {e!s}"})
 
 
 @tool("get_ratio_snapshot", args_schema=RatioSnapshotInput)
@@ -450,6 +499,7 @@ def get_date_info(
 copomis_tools = [
     get_metric_snapshot,
     get_balance_trend,
+    get_total_balance,
     get_ratio_snapshot,
     get_anomalies,
     get_cagr,

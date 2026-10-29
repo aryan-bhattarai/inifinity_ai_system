@@ -54,6 +54,7 @@ logger = ConsoleLogger(name="COPOMIS_Data_Service")
 _BRANCH_CODE_PATTERN = re.compile(r"^[A-Za-z0-9]{1,10}$")
 _DATE_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _HEAD_CODE_PATTERN = re.compile(r"^[A-Za-z0-9.%]{1,20}$")
+_GROUP_CODE_PATTERN = re.compile(r"^[0-9]{1,5}$")
 
 
 class CopomisDataService:
@@ -183,6 +184,41 @@ class CopomisDataService:
         query = f"SELECT TOP {limit} {select} FROM vw_MetricSnapshot{where} ORDER BY date_ad DESC, branch_code"
 
         logger.info("Fetching metric snapshot", metadata={"filters": params})
+        return self._execute(query, params)
+
+    # --- Balance of an account group ---
+
+    def get_group_balance(
+        self,
+        group_code: str,
+        date_ad: str | None = None,
+        branch_code: str | list[str] | None = None,
+    ) -> list[dict[str, Any]]:
+        """Sum of ``bal_current`` over every sub-head of an account group, per branch, on one date.
+
+        ``group_code`` is the group's number without a dot, e.g. ``90`` adds up 90.1, 90.2, ...
+        (the group's own roll-up row ``90`` is not added, which would count the money twice).
+        Without ``date_ad`` the latest date that has data is used.
+        """
+        if not _GROUP_CODE_PATTERN.match(group_code):
+            raise ValueError(f"Invalid group_code format: '{group_code}'.")
+        self._validate_date(date_ad)
+        self._validate_branch_code(branch_code)
+
+        params: dict[str, Any] = {"head_pattern": f"{group_code}.%"}
+        conditions = ["head_code LIKE :head_pattern"]
+        if date_ad:
+            conditions.append("date_ad = :date_ad")
+            params["date_ad"] = date_ad
+        else:
+            conditions.append("date_ad = (SELECT MAX(date_ad) FROM vw_BalanceTrend)")
+        self._apply_branch_filter(conditions, params, branch_code)
+
+        query = (
+            "SELECT date_ad, branch_code, SUM(bal_current) AS balance FROM vw_BalanceTrend"
+            f" WHERE {' AND '.join(conditions)} GROUP BY date_ad, branch_code ORDER BY branch_code"
+        )
+        logger.info("Fetching group balance", metadata={"group": group_code, "filters": params})
         return self._execute(query, params)
 
     # --- Balance Trend ---
