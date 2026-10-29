@@ -42,13 +42,15 @@ from app.agent.utils import format_branch_context, prune_messages
 from app.llm.service import LLMService
 from app.logger.console import ConsoleLogger
 from app.prompts.validation_prompt import get_validation_prompt
-from app.tools.analytics_tools import generate_analytical_chart
 from app.tools.copomis_tools import (
     get_account_info,
-    get_anomalies,
-    get_balance_trend,
     get_date_info,
-    get_metric_snapshot,
+)
+from app.tools.summary_tools import (
+    check_data_coverage,
+    check_reconciliation,
+    get_head_breakdown,
+    get_metric_totals,
 )
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -63,12 +65,12 @@ def _prepare_validation_call(state: AgentState):
     llm_service = LLMService()
     llm_service.bind_tools(
         [
-            get_metric_snapshot,
-            get_date_info,
+            check_data_coverage,
+            check_reconciliation,
+            get_head_breakdown,
+            get_metric_totals,
             get_account_info,
-            get_anomalies,
-            get_balance_trend,
-            generate_analytical_chart,
+            get_date_info,
         ]
     )
     return llm_service, [sys_prompt] + list(messages)

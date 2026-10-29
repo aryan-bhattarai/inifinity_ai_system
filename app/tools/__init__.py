@@ -26,9 +26,10 @@ from app.tools.copomis_tools import (
     get_ratio_snapshot,
     get_total_balance,
 )
+from app.tools.summary_tools import summary_tools
 
-# Combined tool list: COPOMIS tools first (preferred), then analytics
-all_tools = copomis_tools + analytics_tools
+# Combined tool list: database summaries first (preferred), then COPOMIS rows, then analytics
+all_tools = summary_tools + copomis_tools + analytics_tools
 
 __all__ = [
     # COPOMIS structured tools (preferred by LLM)
@@ -45,5 +46,6 @@ __all__ = [
     "generate_analytical_chart",
     "analytics_tools",
     # Combined list
+    "summary_tools",
     "all_tools",
 ]

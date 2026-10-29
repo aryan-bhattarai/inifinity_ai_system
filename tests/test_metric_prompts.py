@@ -47,7 +47,7 @@ class MetricGlossaryTests(unittest.TestCase):
 
     def test_the_model_is_told_not_to_fetch_unrequested_metrics(self) -> None:
         self.assertIn("fetch only the metrics the user named", SUPPORTED_METRICS)
-        self.assertIn("one `get_metric_snapshot` call per metric", get_balance_prompt())
+        self.assertIn("ONE call to `get_metric_totals` listing EVERY metric", get_balance_prompt())
 
     def test_the_balance_prompt_contains_the_glossary(self) -> None:
         self.assertIn("Total Assets: cash + bank + investments", get_balance_prompt())
@@ -60,7 +60,7 @@ class RatioPromptTests(unittest.TestCase):
 
     def test_npl_is_not_offered(self) -> None:
         prompt = get_ratio_prompt()
-        self.assertIn("There is NO NPL ratio", prompt)
+        self.assertIn("NOT AVAILABLE (say so if asked): NPL", prompt)
 
 
 class ToolColumnTests(unittest.TestCase):

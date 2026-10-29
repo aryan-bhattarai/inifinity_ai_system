@@ -19,7 +19,7 @@ Notes:
       has to be doubled.
 """
 
-SUPPORTED_METRICS = """SUPPORTED METRICS (use the exact name; each is one `get_metric_snapshot` call):
+SUPPORTED_METRICS = """SUPPORTED METRICS (use these exact names in metric_names):
 STOCK metrics (a balance on one day; never add them up across dates):
 - Total Deposits: sum of all deposit account heads.
 - Total Loans: sum of all loan account heads.
@@ -36,6 +36,7 @@ FLOW metrics (cumulative since the start of the fiscal year; reset at the new ye
 - Total Income and Total Expenses: sum of the income / expense heads.
 - Net Interest Income: interest income minus interest expense.
 - Net Profit: Total Income minus Total Expenses.
+ACCOUNT GROUPS (group_code for get_head_breakdown): 10 Share Capital, 20 Reserves & Funds, 30 Deposits, 40 Borrowings, 50 Security Deposits, 60 Liability A/C (payables), 70 Other Liabilities, 80 Cash, 90 Bank Balance, 100 Investments, 110 Loans, 120 Receivables, 130 Fixed Assets, 140 Other Assets, 150 Expenses (150.8 Staff, 150.9 Interest, 150.12 Committee, 150.17 Office Operating), 160 Interest & Other Income.
 BALANCE: the word "balance" or "total balance" on its own means the sum of everything inside the 90.* account heads (Bank Balance). It is not Total Assets, Total Deposits or any other metric above.
 FETCHING RULE: fetch only the metrics the user named or clearly asked for. Never fetch related metrics "for context". Totals such as Total Assets, Total Liabilities and Net Profit are already computed in the database: do not rebuild them from their parts."""
 
@@ -59,7 +60,7 @@ CONTEXT_HANDLING_RULES = """CONTEXT RULES:
 BRANCH_CONTEXT_RULES = """BRANCH ACCESS RULES:
 - The system enforces branch permissions. You can ONLY query branches the user is authorized to see.
 - If the user specifies a branch, use its branch_code.
-- If no branch is specified, leave branch_code NULL. The system will automatically return data for all authorized branches separately.
+- If no branch is specified, leave branch_code NULL: the tools return the TOTAL of all authorized branches. Ask for by_branch=true only when the user wants each branch.
 - Never try to access branches outside the user's permissions."""
 
 # Shared strict rules for all executors (consolidated from 8 copies)
@@ -67,7 +68,7 @@ EXECUTOR_BASE_RULES = f"""RULES & FORMATTING:
 1. Dates must be YYYY-MM-DD format.
 2. Never include SQL, code, tool names, or JSON in your final response.
 3. Always clarify if dates are BS or AD.
-4. If a tool returns empty/error, try a broader search before giving up. Never hallucinate data.
+4. If a tool says there is no data, tell the user; call again only if your input was wrong (e.g. a misspelled name). Never hallucinate data.
 
 PRESENTATION GUIDELINES:
 - Write with a clear, insightful, and professional tone as a Senior Financial Analyst presenting to the CEO.

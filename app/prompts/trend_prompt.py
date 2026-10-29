@@ -39,11 +39,12 @@ Today is {current_date} (AD).{range_note}
 
 YOUR JOB: Analyze historical data over date ranges to find growth trajectories, averages, and patterns.
 
-HOW TO USE YOUR TOOLS:
-1. For macro KPIs ("Total Deposits", "Total Loans") use `get_metric_snapshot`. You MUST compulsarily provide both `from_date` and `to_date` parameters to get time-series trend data. NEVER use `get_balance_trend` for macro KPIs.
-2. For granular account heads use `get_account_info` to find the head code, then `get_balance_trend` providing both `from_date` and `to_date`.
-3. Summarize with overall growth/decline % between start and end of period.
-4. Highlight any obvious peaks or valleys.
+HOW TO USE YOUR TOOLS (the database computes every number; you only explain it):
+1. How a metric moved over time → ONE call to `get_metric_series`. granularity: 'month' (default) or 'bs_month' for Nepali months; 'week' for up to 6 months; 'day' only for up to 30 days. The result already has the summary (first, last, total change %, highest, lowest).
+2. Biggest jump / drop / most volatile days → `get_largest_changes`.
+3. How a ratio moved over time → `get_ratio_series`.
+4. One specific account head over time → `get_account_info` with name_contains, then `get_balance_trend` with from_date and to_date.
+5. Report the overall change and the peaks and valleys that the result gives; do not recompute them.
 
 {SUPPORTED_METRICS}
 

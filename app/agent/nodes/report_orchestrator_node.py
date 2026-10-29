@@ -46,11 +46,14 @@ from app.prompts.report_orchestrator_prompt import (
 )
 from app.tools.analytics_tools import generate_analytical_chart
 from app.tools.copomis_tools import (
-    get_account_info,
-    get_balance_trend,
     get_date_info,
-    get_metric_snapshot,
-    get_ratio_snapshot,
+    get_total_balance,
+)
+from app.tools.summary_tools import (
+    get_head_breakdown,
+    get_metric_series,
+    get_metric_totals,
+    get_ratios,
 )
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -65,11 +68,12 @@ def _prepare_report_call(state: AgentState):
     llm_service = LLMService()
     llm_service.bind_tools(
         [
-            get_metric_snapshot,
-            get_ratio_snapshot,
-            get_balance_trend,
+            get_head_breakdown,
+            get_metric_series,
+            get_metric_totals,
+            get_ratios,
             get_date_info,
-            get_account_info,
+            get_total_balance,
             generate_analytical_chart,
         ]
     )

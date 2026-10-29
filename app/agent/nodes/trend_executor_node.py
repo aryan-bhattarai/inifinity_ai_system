@@ -47,7 +47,11 @@ from app.tools.copomis_tools import (
     get_account_info,
     get_balance_trend,
     get_date_info,
-    get_metric_snapshot,
+)
+from app.tools.summary_tools import (
+    get_largest_changes,
+    get_metric_series,
+    get_ratio_series,
 )
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -62,10 +66,12 @@ def _prepare_trend_call(state: AgentState):
     llm_service = LLMService()
     llm_service.bind_tools(
         [
-            get_balance_trend,
-            get_metric_snapshot,
-            get_date_info,
+            get_largest_changes,
+            get_metric_series,
+            get_ratio_series,
             get_account_info,
+            get_balance_trend,
+            get_date_info,
             generate_analytical_chart,
         ]
     )

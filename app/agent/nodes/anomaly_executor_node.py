@@ -48,7 +48,11 @@ from app.tools.copomis_tools import (
     get_anomalies,
     get_balance_trend,
     get_date_info,
-    get_metric_snapshot,
+)
+from app.tools.summary_tools import (
+    get_anomaly_summary,
+    get_largest_changes,
+    get_metric_series,
 )
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -63,11 +67,13 @@ def _prepare_anomaly_call(state: AgentState):
     llm_service = LLMService()
     llm_service.bind_tools(
         [
+            get_anomaly_summary,
+            get_largest_changes,
+            get_metric_series,
+            get_account_info,
             get_anomalies,
-            get_metric_snapshot,
             get_balance_trend,
             get_date_info,
-            get_account_info,
             generate_analytical_chart,
         ]
     )

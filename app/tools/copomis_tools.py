@@ -208,6 +208,9 @@ class AccountInfoInput(BaseModel):
         default=None,
         description="Filter by subcategory (e.g. 'Deposits', 'Loans', 'Cash', 'Interest Income').",
     )
+    name_contains: str | None = Field(
+        default=None, description="Part of the account name, e.g. 'child' finds 30.4 CHILD SAVING."
+    )
 
 
 class DateInfoInput(BaseModel):
@@ -434,11 +437,12 @@ def get_account_info(
     head_code: str | None = None,
     financial_category: str | None = None,
     financial_subcategory: str | None = None,
+    name_contains: str | None = None,
     *,
     config: RunnableConfig = None,
 ) -> str:
     """
-    Look up account head metadata: descriptions, hierarchy, financial category, and whether it is stock or flow (is_cumulative_fy).
+    Find an account head by part of its name (name_contains), or look up account head metadata: descriptions, hierarchy, financial category, and whether it is stock or flow (is_cumulative_fy).
 
     CRITICAL SEARCH RULES:
     1. Prefer searching by `financial_subcategory` (e.g., 'Deposits', 'Loans') WITHOUT providing a `financial_category`.
@@ -451,6 +455,7 @@ def get_account_info(
             head_code=head_code,
             financial_category=financial_category,
             financial_subcategory=financial_subcategory,
+            name_contains=name_contains,
         )
 
         if not rows or len(rows) == 0:

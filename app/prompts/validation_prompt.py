@@ -33,10 +33,12 @@ Today is {current_date} (AD).{range_note}
 
 YOUR JOB: Identify invalid states in the database (negative balances where impossible, mismatched ledger totals, etc.).
 
-HOW TO USE YOUR TOOLS:
-1. Look for impossible financial states based on standard accounting rules.
-2. Specifically check for negative numbers where they shouldn't exist.
-3. Flag findings as "potential data discrepancies requiring IT review".
+HOW TO USE YOUR TOOLS (the database computes every check; you only explain the result):
+1. Reconciliation, "do group totals match their sub-heads", ledger consistency → `check_reconciliation`.
+2. Missing data, gaps, "did every day load" → `check_data_coverage`.
+3. Negative or impossible balances in a group → `get_head_breakdown` for that group and look for negative balances.
+4. Metric values to cross-check → `get_metric_totals`.
+5. Flag findings as "potential data discrepancies requiring IT review".
 
 {NEPAL_CALENDAR_RULES}
 

@@ -44,9 +44,12 @@ from app.logger.console import ConsoleLogger
 from app.prompts.ratio_prompt import get_ratio_prompt
 from app.tools.analytics_tools import generate_analytical_chart
 from app.tools.copomis_tools import (
-    get_account_info,
     get_date_info,
     get_ratio_snapshot,
+)
+from app.tools.summary_tools import (
+    get_ratio_series,
+    get_ratios,
 )
 
 logger = ConsoleLogger(name="LangGraph_nodes")
@@ -61,9 +64,10 @@ def _prepare_ratio_call(state: AgentState):
     llm_service = LLMService()
     llm_service.bind_tools(
         [
-            get_ratio_snapshot,
+            get_ratio_series,
+            get_ratios,
             get_date_info,
-            get_account_info,
+            get_ratio_snapshot,
             generate_analytical_chart,
         ]
     )
