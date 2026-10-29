@@ -19,8 +19,24 @@ Notes:
       has to be doubled.
 """
 
-SUPPORTED_METRICS = """SUPPORTED METRICS (use exact strings):
-Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit"""
+SUPPORTED_METRICS = """SUPPORTED METRICS (use the exact name; each is one `get_metric_snapshot` call):
+STOCK metrics (a balance on one day; never add them up across dates):
+- Total Deposits: sum of all deposit account heads.
+- Total Loans: sum of all loan account heads.
+- Cash & Bank: cash in hand plus bank balances.
+- Total Investments: sum of all investment heads.
+- Total Borrowings: sum of all borrowing heads.
+- Share Capital: paid-up share capital.
+- Reserves & Funds: all reserve and fund heads.
+- Liquid Assets: cash + bank + eligible liquid investments.
+- Total Liabilities: deposits + borrowings + security deposits + payables + other liabilities.
+- Total Assets: cash + bank + investments + loans + receivables + fixed + other assets.
+- Total Equity: share capital + reserves & funds.
+FLOW metrics (cumulative since the start of the fiscal year; reset at the new year):
+- Total Income and Total Expenses: sum of the income / expense heads.
+- Net Interest Income: interest income minus interest expense.
+- Net Profit: Total Income minus Total Expenses.
+FETCHING RULE: fetch only the metrics the user named or clearly asked for. Never fetch related metrics "for context". Totals such as Total Assets, Total Liabilities and Net Profit are already computed in the database: do not rebuild them from their parts."""
 
 STOCK_VS_FLOW_RULES = """STOCK VS FLOW & TRENDS:
 - STOCK (Assets/Liabilities/Equity): BAL_CURRENT = point-in-time balance. Never sum across dates.

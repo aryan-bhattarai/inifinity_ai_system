@@ -37,6 +37,40 @@ from app.services.copomis_data_service import CopomisDataService
 from app.services.user_service import UserContext
 from app.tenancy.data_source import UnknownDataSourceError, get_data_source_resolver
 
+# Columns sent to the model. The Nepali date columns are left out: dates are converted with
+# get_date_info, and every extra column costs tokens on every row.
+SNAPSHOT_COLUMNS = [
+    "date_ad",
+    "metric_name",
+    "branch_code",
+    "branch_name",
+    "metric_value",
+    "chg_day_abs",
+    "chg_day_pct",
+    "chg_month_abs",
+    "chg_month_pct",
+    "chg_yoy_abs",
+    "chg_yoy_pct",
+    "chg_fytd_abs",
+    "chg_fytd_pct",
+]
+TREND_COLUMNS = [
+    "date_ad",
+    "head_code",
+    "head_name_clean",
+    "financial_category",
+    "branch_code",
+    "branch_name",
+    "bal_current",
+    "avg_30d",
+    "avg_90d",
+    "zscore_30d",
+    "trend_direction_30d",
+    "trend_slope_30d",
+    "is_12m_high",
+    "is_12m_low",
+]
+
 # --- Helpers ---
 
 
@@ -203,6 +237,7 @@ def get_metric_snapshot(
             date_ad=date,
             from_date=from_date,
             to_date=to_date,
+            columns=SNAPSHOT_COLUMNS,
         )
 
         if not rows or len(rows) == 0:
@@ -238,6 +273,7 @@ def get_balance_trend(
             branch_code=validated_branches,
             from_date=from_date,
             to_date=to_date,
+            columns=TREND_COLUMNS,
         )
 
         if not rows or len(rows) == 0:
