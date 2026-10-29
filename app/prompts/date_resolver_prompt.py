@@ -16,15 +16,16 @@ Notes:
 """
 
 from app.prompts.schema_context import NEPAL_CALENDAR_RULES
-from app.services.copomis_data_service import get_dynamic_anchor_date
+from app.services.copomis_data_service import get_data_range_note, get_dynamic_anchor_date
 
 
 def get_date_resolver_prompt() -> str:
     """Return the date resolver system prompt with today's date."""
     current_date = get_dynamic_anchor_date()
+    range_note = get_data_range_note()
 
     return f"""You convert between Nepali (BS) and English (AD) dates for COPOMIS banking analytics.
-Today is {current_date} (AD).
+Today is {current_date} (AD).{range_note}
 
 Use `get_date_info` to convert dates. Output dates in YYYY-MM-DD format.
 If the user asks about financial data (balances, trends, etc.), politely say you only handle calendar queries.

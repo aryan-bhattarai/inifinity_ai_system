@@ -15,7 +15,8 @@ Tenancy and isolation: this class does NOT decide which branches a user may see.
 data source.
 
 ``get_dynamic_anchor_date`` returns the latest ``date_ad`` in ``vw_MetricSnapshot`` (used by
-prompts as "today") with a TTL cache of ``CACHE_TTL_SECONDS``; if the database is unavailable it
+prompts as "today") and ``get_data_range_note`` a sentence with the first and last date that have
+data (also put in the prompts). Both share one lookup with a TTL cache of ``CACHE_TTL_SECONDS``; if the database is unavailable it
 falls back to the system date and does not cache that fallback.
 
 Depends on:
@@ -415,36 +416,52 @@ class CopomisDataService:
 
 
 # --- Global Cache State ---
-_ANCHOR_DATE_CACHE = None
-_ANCHOR_DATE_TIMESTAMP = 0
+_DATE_RANGE_CACHE: tuple[str, str] | None = None
+_DATE_RANGE_TIMESTAMP = 0.0
+
+
+def _load_date_range() -> tuple[str, str] | None:
+    """The first and last ``date_ad`` that have data, or None when the database is unavailable.
+
+    Uses a time-to-live (TTL) cache so long-running servers detect new daily data.
+    """
+    global _DATE_RANGE_CACHE, _DATE_RANGE_TIMESTAMP
+
+    now = time.time()
+    ttl = get_settings().CACHE_TTL_SECONDS
+    if _DATE_RANGE_CACHE and (now - _DATE_RANGE_TIMESTAMP < ttl):
+        return _DATE_RANGE_CACHE
+
+    try:
+        service = CopomisDataService()
+        res = service._execute(
+            "SELECT MIN(date_ad) as min_date, MAX(date_ad) as max_date FROM vw_MetricSnapshot"
+        )
+        if res and res[0].get("min_date") and res[0].get("max_date"):
+            _DATE_RANGE_CACHE = (str(res[0]["min_date"]), str(res[0]["max_date"]))
+            _DATE_RANGE_TIMESTAMP = now
+            return _DATE_RANGE_CACHE
+    except Exception:
+        pass
+    return None  # not cached, so the next call retries
 
 
 def get_dynamic_anchor_date() -> str:
     """
     Dynamically fetches the latest available date from the database.
-    Uses a time-to-live (TTL) cache to ensure long-running servers
-    detect new daily data.
     Falls back to system's current date if the DB is unavailable.
     """
-    global _ANCHOR_DATE_CACHE, _ANCHOR_DATE_TIMESTAMP
+    date_range = _load_date_range()
+    return date_range[1] if date_range else datetime.now().strftime("%Y-%m-%d")
 
-    now = time.time()
-    ttl = get_settings().CACHE_TTL_SECONDS
 
-    # Return cached value if it's still fresh
-    if _ANCHOR_DATE_CACHE and (now - _ANCHOR_DATE_TIMESTAMP < ttl):
-        return _ANCHOR_DATE_CACHE
-
-    try:
-        service = CopomisDataService()
-        # Find the max date available in the metric snapshot
-        res = service._execute("SELECT MAX(date_ad) as max_date FROM vw_MetricSnapshot")
-        if res and res[0].get("max_date"):
-            _ANCHOR_DATE_CACHE = str(res[0]["max_date"])
-            _ANCHOR_DATE_TIMESTAMP = now
-            return _ANCHOR_DATE_CACHE
-    except Exception:
-        pass
-
-    # Fallback to current date (do not cache fallback so it retries on next call)
-    return datetime.now().strftime("%Y-%m-%d")
+def get_data_range_note() -> str:
+    """A prompt sentence naming the dates that have data, or an empty string if unknown."""
+    date_range = _load_date_range()
+    if not date_range:
+        return ""
+    start, end = date_range
+    return (
+        f"\nData exists only from {start} to {end} (AD). Never query dates outside this range; "
+        "if the user asks for one, say that no data exists for it."
+    )

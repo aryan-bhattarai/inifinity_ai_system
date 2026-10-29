@@ -178,6 +178,8 @@ class Settings(BaseSettings):
     MAX_RETRIES: int = 3
     MAX_TOOL_RETRIES: int = 3
     MAX_TOTAL_TOOL_CALLS: int = 6
+    # Most tool calls actually run for one question; further calls are answered with a refusal note.
+    MAX_TOOL_CALLS_PER_TURN: int = 5
     # Size limits for what is sent to the language model (its context window is finite).
     # One tool result keeps at most this many rows / characters; the rest is reported as omitted.
     MAX_TOOL_RESULT_ROWS: int = 30

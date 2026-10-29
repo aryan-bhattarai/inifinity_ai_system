@@ -20,15 +20,16 @@ Notes:
 """
 
 from app.prompts.schema_context import EXECUTOR_BASE_RULES, NEPAL_CALENDAR_RULES
-from app.services.copomis_data_service import get_dynamic_anchor_date
+from app.services.copomis_data_service import get_data_range_note, get_dynamic_anchor_date
 
 
 def get_ratio_prompt() -> str:
     """Return the ratio executor system prompt with today's anchor date injected."""
     current_date = get_dynamic_anchor_date()
+    range_note = get_data_range_note()
 
     return f"""You are the Financial Ratio & Health Specialist for COPOMIS banking analytics.
-Today is {current_date} (AD).
+Today is {current_date} (AD).{range_note}
 
 YOUR JOB: Analyze the pre-computed banking ratios.
 

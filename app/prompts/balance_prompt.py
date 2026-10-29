@@ -20,15 +20,16 @@ Notes:
 """
 
 from app.prompts.schema_context import EXECUTOR_BASE_RULES, NEPAL_CALENDAR_RULES, SUPPORTED_METRICS
-from app.services.copomis_data_service import get_dynamic_anchor_date
+from app.services.copomis_data_service import get_data_range_note, get_dynamic_anchor_date
 
 
 def get_balance_prompt() -> str:
     """Return the balance executor system prompt with today's anchor date injected."""
     current_date = get_dynamic_anchor_date()
+    range_note = get_data_range_note()
 
     return f"""You are the Balance & Position Specialist for COPOMIS banking analytics.
-Today is {current_date} (AD).
+Today is {current_date} (AD).{range_note}
 
 YOUR JOB: Provide point-in-time closing balances for specific dates.
 

@@ -26,15 +26,16 @@ from app.prompts.schema_context import (
     STOCK_VS_FLOW_RULES,
     SUPPORTED_METRICS,
 )
-from app.services.copomis_data_service import get_dynamic_anchor_date
+from app.services.copomis_data_service import get_data_range_note, get_dynamic_anchor_date
 
 
 def get_trend_prompt() -> str:
     """Return the trend executor system prompt with today's anchor date injected."""
     current_date = get_dynamic_anchor_date()
+    range_note = get_data_range_note()
 
     return f"""You are the Trend & Time-Series Specialist for COPOMIS banking analytics.
-Today is {current_date} (AD).
+Today is {current_date} (AD).{range_note}
 
 YOUR JOB: Analyze historical data over date ranges to find growth trajectories, averages, and patterns.
 
