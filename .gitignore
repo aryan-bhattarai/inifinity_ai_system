@@ -21,3 +21,6 @@ test_graph_non_interactive.py
 # Local demo credentials
 *.local.md
 /data/*.local.csv
+
+# Query catalogue run results (answers contain bank figures)
+/data/eval_runs/

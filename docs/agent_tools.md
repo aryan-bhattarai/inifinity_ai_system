@@ -50,3 +50,12 @@ empty), CAGR over more than one year (the data covers one year).
   Totals in the tools never rely on group rows.
 - With one year of history, 229 of 245 anomaly flags on the latest day are `12M_HIGH`; the anomaly
   tool therefore defaults to statistical outliers (z-score beyond +-2).
+
+## Running the whole question catalogue
+
+`python -m scripts.run_query_catalogue` runs every question of `CBS_LLM_Query_Catalogue.xlsx` (195)
+through the agent, one at a time with 15 s between questions, traced in LangSmith (run name = query id,
+tag = category, the expected answer in the metadata). Results, with route, tools, tokens, cost and the
+answer, go to `data/eval_runs/*.jsonl` (git-ignored). Options: `--limit`, `--ids`, `--delay`,
+`--project`, `--username`, and `--resume --out <file>` to continue a stopped run. It needs the LLM Guard
+reachable and costs money (about $0.001 per simple question).

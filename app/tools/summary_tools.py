@@ -40,6 +40,10 @@ NO_DATA = (
     "You MUST explicitly tell the user that the data is missing or unavailable."
 )
 UNAVAILABLE_RATIOS = ("staff_expense_ratio", "interest_income_ratio")
+NO_ACCOUNT_MATCH = (
+    "NO_MATCH: no account head has that name. If the user meant a metric (deposits, loans, "
+    "income, expenses, assets, ...), call get_metric_totals instead."
+)
 
 
 def _num(value: Any, places: int = AMOUNT_PLACES) -> float | None:
@@ -424,7 +428,7 @@ def get_account_balance(
         service, branches = _scoped_service(branch_code, config)
         rows = service.get_account_balances(name_contains, head_code, date, branches)
         if not rows:
-            return NO_DATA
+            return NO_ACCOUNT_MATCH
         heads = [
             _compact(
                 {
