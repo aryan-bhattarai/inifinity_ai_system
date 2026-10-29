@@ -5,7 +5,12 @@ import unittest
 
 from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
-from app.agent.tool_output import OMITTED_NOTE, TEXT_TRUNCATED_MARKER, limit_tool_output
+from app.agent.tool_output import (
+    OMITTED_NOTE,
+    RESULT_TOO_LARGE,
+    TEXT_TRUNCATED_MARKER,
+    limit_tool_output,
+)
 from app.agent.utils import OMITTED_TOOL_RESULT, fit_to_budget, prune_messages
 
 MAX_ROWS = 5
@@ -53,6 +58,30 @@ class LimitToolOutputTests(unittest.TestCase):
         )
         error = json.dumps({"error": "ACCESS_DENIED"})
         self.assertEqual(limit_tool_output(error, MAX_ROWS, MAX_CHARS), error)
+
+    def test_a_large_object_keeps_its_summary_and_stays_valid_json(self) -> None:
+        series = {
+            "metric": "Total Deposits",
+            "summary": {"first": 1.0, "last": 2.0},
+            "points": [{"period": f"2025-{i:03d}", "value": i * 1.5} for i in range(300)],
+        }
+        text = limit_tool_output(json.dumps(series), MAX_ROWS, 2000)
+        out = json.loads(text)
+        self.assertLessEqual(len(text), 2000)
+        self.assertEqual(out["summary"], series["summary"])
+        self.assertEqual(out["points"], series["points"][: len(out["points"])])
+        self.assertEqual(len(out["points"]) + out["points_omitted"], 300)
+        self.assertEqual(out["size_note"], OMITTED_NOTE)
+
+    def test_the_longest_list_of_an_object_is_shortened_first(self) -> None:
+        payload = {"short": [1, 2], "long": list(range(500))}
+        out = json.loads(limit_tool_output(json.dumps(payload), MAX_ROWS, 600))
+        self.assertEqual(out["short"], [1, 2])
+        self.assertIn("long_omitted", out)
+
+    def test_an_object_that_cannot_be_shortened_becomes_an_error(self) -> None:
+        out = json.loads(limit_tool_output(json.dumps({"text": "x" * 1000}), MAX_ROWS, MAX_CHARS))
+        self.assertEqual(out, {"error": RESULT_TOO_LARGE})
 
 
 def conversation(tool_sizes: list[int]) -> list:

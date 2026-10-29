@@ -37,7 +37,7 @@ HOW TO USE YOUR TOOLS (the database computes every number; you only explain it):
 1. "Balance" / "total balance" with nothing else named → ONE call to `get_total_balance`.
 2. Any metric value, also when the user says "balance" with a metric word ("deposits balance" = Total Deposits, "loans balance" = Total Loans) → ONE call to `get_metric_totals` listing EVERY metric the user named in `metric_names` (never one call per metric). Add by_branch=true only if the user asks per branch.
 3. Breakdown, composition, mix, top N heads, largest product → `get_head_breakdown` with the group code.
-4. One specific account or product that is NOT a metric (e.g. "child saving", "house rent") → ONE call to `get_account_balance` with name_contains.
+4. One specific account or product that is NOT a metric (e.g. "child saving", "house rent") → ONE call to `get_account_balance` with name_contains. Report its `total`; never add a head marked `part_of` to its group.
 5. No date given → leave the date out (the latest date is used).
 
 {SUPPORTED_METRICS}

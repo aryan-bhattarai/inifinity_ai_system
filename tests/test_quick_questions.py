@@ -95,7 +95,22 @@ class QuickQuestionTests(unittest.TestCase):
 
     def test_branch_codes_are_bound_not_interpolated(self) -> None:
         hostile = UserContext("u", "U", ("001') OR 1=1 --",), client_id="bank-a")
-        self.assertIn("Rs. 0.00", handler.execute_quick_question("q1", hostile, DATE))
+        answer = handler.execute_quick_question("q1", hostile, DATE)
+        self.assertIn(handler.NO_DATA_TEXT, answer)
+        self.assertNotIn("Rs.", answer)
+
+    def test_without_a_date_the_latest_date_of_the_users_branches_is_used(self) -> None:
+        answer = handler.execute_quick_question("q1", BRANCH_001)
+        self.assertIn(f"As of {DATE}", answer)
+        self.assertIn("Rs. 100.00", answer)
+
+    def test_no_rows_say_no_data_instead_of_zero(self) -> None:
+        for question_id in ("q1", "q2", "q3"):
+            answer = handler.execute_quick_question(question_id, BRANCH_001, "2020-01-01")
+            self.assertIn(handler.NO_DATA_TEXT, answer)
+            self.assertNotIn("0.00", answer)
+        answer = handler.execute_quick_question("q4", BRANCHES_001_002, "2020-01-01")
+        self.assertIn(handler.NO_DATA_TEXT, answer)
 
     def test_unknown_question_is_rejected(self) -> None:
         with self.assertRaises(ValueError):

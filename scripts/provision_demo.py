@@ -24,7 +24,8 @@ Run from the project root::
 Depends on:
     - ``app.auth.password``: ``ScryptPasswordHasher`` hashes the demo password.
     - ``app.config``: connection settings and ``APP_ENV``.
-    - ``app.services.user_service``: ``UserService`` reads the legacy users and branches.
+    - ``app.services.user_service``: ``UserService`` reads the legacy users and branches,
+      through the administrator engine (the app's reader login has no rights on those tables).
     - ``scripts.admin_db``: administrator connection (``SQL_ADMIN_USER``/``SQL_ADMIN_PASSWORD``).
     - ``sqlalchemy``: executes the SQL files and statements.
 
@@ -42,9 +43,10 @@ import re
 import secrets
 import string
 import sys
+from types import SimpleNamespace
 
 from sqlalchemy import text
-from sqlalchemy.engine import Connection
+from sqlalchemy.engine import Connection, Engine
 
 from app.auth.password import ScryptPasswordHasher
 from app.config import get_settings
@@ -105,9 +107,18 @@ def ensure_reader_login(connection: Connection, database: str, password: str | N
     return password is not None
 
 
-def seed(connection: Connection, demo_password: str) -> tuple[int, int, list[dict]]:
+def legacy_user_service(engine: Engine) -> UserService:
+    """Reads the legacy users through the administrator engine.
+
+    The app's own login is least-privilege and cannot read the legacy user tables.
+    """
+    return UserService(db=SimpleNamespace(engine=engine))
+
+
+def seed(
+    connection: Connection, demo_password: str, service: UserService
+) -> tuple[int, int, list[dict]]:
     """Seeds client ``demo`` and the legacy demo users; returns (new, existing, summary rows)."""
-    service = UserService()
     all_codes = {b["branch_code"] for b in service.list_branches()}
     hasher = ScryptPasswordHasher()
     connection.execute(
@@ -220,7 +231,7 @@ def main() -> int:
 
     demo_password = random_password(DEMO_PASSWORD_LENGTH)
     with engine.begin() as connection:
-        created, existing, summary = seed(connection, demo_password)
+        created, existing, summary = seed(connection, demo_password, legacy_user_service(engine))
     print(f"users: {created} created, {existing} already existed ({len(summary)} total)")
 
     env_values = {

@@ -1,7 +1,8 @@
 """Intent classifier: pick the processing route for the user's question with a cheap LLM.
 
 Agent graph node after the security gate. Sync ``intent_classifier_node`` and async
-``async_intent_classifier_node`` send the classifier prompt plus ``user_input`` to a small
+``async_intent_classifier_node`` send the classifier prompt plus the latest question, as the
+input Guard sanitised it (the last ``HumanMessage``, not the raw ``user_input``), to a small
 model created by ``LLMFactory`` (provider, model and key come from settings; temperature 0)
 and parse its JSON reply (optionally wrapped in a Markdown code fence). The async variant
 also applies ``asyncio.wait_for`` with ``PRIMARY_LLM_TIMEOUT``. On ANY error (timeout, bad
@@ -9,9 +10,9 @@ JSON, provider failure) the node fails soft to route ``balance_executor`` with
 ``is_answerable`` True.
 
 State keys:
-    - Reads: ``user_input``.
+    - Reads: ``messages`` (last ``HumanMessage``).
     - Writes: ``route``, ``is_answerable``, ``suggested_chart``. Returns an empty update when
-      ``user_input`` is empty.
+      there is no question.
 
 Depends on:
     - ``app.agent.state``: ``AgentState``.
@@ -35,7 +36,7 @@ import asyncio
 import json
 from typing import Any
 
-from langchain_core.messages import SystemMessage
+from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.state import AgentState
@@ -58,6 +59,14 @@ def _parse_classifier_response(raw_content: str) -> dict[str, Any]:
     return json.loads(raw)
 
 
+def _guarded_question(state: AgentState) -> str:
+    """The latest question as the input Guard left it (never the raw ``user_input``)."""
+    for message in reversed(state.get("messages", [])):
+        if isinstance(message, HumanMessage):
+            return message.content if isinstance(message.content, str) else ""
+    return ""
+
+
 def _get_classifier_client():
     """Create the classifier LLM client from settings (zero temperature, bounded timeout)."""
     return LLMFactory.create_client(
@@ -78,7 +87,7 @@ def intent_classifier_node(
     Uses a cheap/fast model (gpt-4o-mini) with strict timeout enforcement.
     Outputs only: route, is_answerable, suggested_chart.
     """
-    user_input = state.get("user_input", "")
+    user_input = _guarded_question(state)
     if not user_input:
         return {}
 
@@ -118,7 +127,7 @@ async def async_intent_classifier_node(
     state: AgentState, config: RunnableConfig | None = None
 ) -> dict[str, Any]:
     """Classifies the user's query intent and determines routing (async)."""
-    user_input = state.get("user_input", "")
+    user_input = _guarded_question(state)
     if not user_input:
         return {}
 

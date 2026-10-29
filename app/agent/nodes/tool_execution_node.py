@@ -5,8 +5,8 @@ Agent graph node that runs after an executor node whose last message has tool ca
 invokes it with a ``RunnableConfig`` carrying ``user_context`` from the state, so branch
 access control is enforced inside each tool. Each result becomes a ``ToolMessage``; a tool
 exception is caught, logged and returned to the model as an ``Execution Error`` message
-instead of failing the graph. Calls to unknown tool names are silently skipped (no
-``ToolMessage`` is produced).
+instead of failing the graph. A call to an unknown tool name is answered with an
+``Execution Error`` message too, so every call has a reply.
 
 State keys:
     - Reads: ``messages`` (last message tool calls), ``user_context``.
@@ -49,6 +49,9 @@ NOT_RUN_MESSAGE = (
     NOT_RUN_PREFIX + " the limit of {limit} tool calls for this question was reached. "
     "Answer with the data already retrieved and tell the user what could not be fetched."
 )
+UNKNOWN_TOOL_MESSAGE = (
+    "Execution Error: there is no tool named '{name}'. Use only the tools you were given."
+)
 
 
 def calls_run_this_turn(messages: list) -> int:
@@ -89,7 +92,18 @@ def tool_execution_node(state: AgentState) -> dict[str, Any]:
         args = call.get("args", {})
         tool_call_id = call.get("id")
 
-        if tool_name in tool_map and calls_left <= 0:
+        if tool_name not in tool_map:
+            # Every call needs an answer, or the provider rejects the next request.
+            logger.warning("Tool call to an unknown tool", metadata={"tool": tool_name})
+            tool_responses.append(
+                ToolMessage(
+                    content=UNKNOWN_TOOL_MESSAGE.format(name=tool_name),
+                    name=str(tool_name),
+                    tool_call_id=tool_call_id,
+                )
+            )
+            continue
+        if calls_left <= 0:
             logger.warning(
                 "Tool call skipped: per-question limit reached", metadata={"tool": tool_name}
             )
@@ -101,32 +115,31 @@ def tool_execution_node(state: AgentState) -> dict[str, Any]:
                 )
             )
             continue
-        if tool_name in tool_map:
-            calls_left -= 1
-            try:
-                # Execute the tool with user_context in config
-                result = tool_map[tool_name].invoke(args, config=tool_config)
+        calls_left -= 1
+        try:
+            # Execute the tool with user_context in config
+            result = tool_map[tool_name].invoke(args, config=tool_config)
 
-                # Create a ToolMessage with the result
-                tool_msg = ToolMessage(
-                    content=limit_tool_output(
-                        str(result), settings.MAX_TOOL_RESULT_ROWS, settings.MAX_TOOL_RESULT_CHARS
-                    ),
+            # Create a ToolMessage with the result
+            tool_msg = ToolMessage(
+                content=limit_tool_output(
+                    str(result), settings.MAX_TOOL_RESULT_ROWS, settings.MAX_TOOL_RESULT_CHARS
+                ),
+                name=tool_name,
+                tool_call_id=tool_call_id,
+            )
+            tool_responses.append(tool_msg)
+        except Exception as e:
+            logger.error(
+                "Tool Execution Failed",
+                metadata={"tool": tool_name, "error": str(e)},
+            )
+            tool_responses.append(
+                ToolMessage(
+                    content=f"Execution Error: {e!s}",
                     name=tool_name,
                     tool_call_id=tool_call_id,
                 )
-                tool_responses.append(tool_msg)
-            except Exception as e:
-                logger.error(
-                    "Tool Execution Failed",
-                    metadata={"tool": tool_name, "error": str(e)},
-                )
-                tool_responses.append(
-                    ToolMessage(
-                        content=f"Execution Error: {e!s}",
-                        name=tool_name,
-                        tool_call_id=tool_call_id,
-                    )
-                )
+            )
 
     return {"messages": tool_responses}

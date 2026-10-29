@@ -9,8 +9,9 @@ Defines the routing (edge) functions and ``build_graph``, which registers every 
 report orchestrator, validation, date resolver). An executor goes to ``tool_execution_node``
 when its reply has tool calls, otherwise to ``response_tagger_node``. Tool results pass through
 ``result_validator_node`` and ``route_from_validator``, which loops back to the executor, or
-ends the loop on the retry budget (``graceful_fallback_node``) or the total tool-call budget
-(``response_tagger_node``). Then ``response_tagger_node`` -> ``output_sanitization_node`` ->
+ends the loop on the retry budget (``graceful_fallback_node``). Once the total tool-call budget
+is used up the executor gets one more turn to answer; a reply that still asks for tools goes to
+``graceful_fallback_node``. Then ``response_tagger_node`` -> ``output_sanitization_node`` ->
 (violation: ``security_fallback_node``) else ``persist_conversation_node``;
 ``graceful_fallback_node`` and ``security_fallback_node`` also lead to
 ``persist_conversation_node`` -> ``save_memory_node`` -> END.
@@ -136,9 +137,15 @@ def route_query(state: AgentState) -> str:
 
 
 def check_executor_tools(state: AgentState) -> str:
-    """Go to tool execution when the last AI message has tool calls, else tag the response."""
+    """Go to tool execution when the last AI message has tool calls, else tag the response.
+
+    Once the total call budget is used up, a reply that still asks for tools has no answer
+    text, so the turn ends with the fixed apology instead of an empty answer.
+    """
     messages = state.get("messages", [])
     if messages and hasattr(messages[-1], "tool_calls") and messages[-1].tool_calls:
+        if state.get("total_tool_calls", 0) >= MAX_TOTAL_TOOL_CALLS:
+            return "graceful_fallback_node"
         return "tool_execution_node"
     return "response_tagger_node"
 
@@ -146,20 +153,16 @@ def check_executor_tools(state: AgentState) -> str:
 def route_from_validator(state: AgentState) -> str:
     """Decide the step after tool validation.
 
-    Retry budget exhausted: fallback. Total call budget exhausted: present what exists.
-    Otherwise return to the executor matching ``route`` so it can use the tool results.
+    Retry budget exhausted: fallback. Otherwise return to the executor matching ``route`` so it
+    can write the answer from the tool results; when the total call budget is used up,
+    ``check_executor_tools`` stops any further tool request.
     """
     messages = state.get("messages", [])
     retries = state.get("tool_retries", 0)
-    total_calls = state.get("total_tool_calls", 0)
 
     # Hard budget: too many errors → fallback with apology
     if retries >= MAX_RETRIES:
         return "graceful_fallback_node"
-
-    # Hard budget: too many total calls (even successful ones) → present what we have
-    if total_calls >= MAX_TOTAL_TOOL_CALLS:
-        return "response_tagger_node"
 
     route = state.get("route", "")
 

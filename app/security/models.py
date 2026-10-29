@@ -15,7 +15,7 @@ Used by:
 """
 
 from dataclasses import dataclass, field
-from enum import auto
+from enum import Enum
 
 
 class SecurityViolationException(Exception):
@@ -42,8 +42,8 @@ class SanitizedInput:
     is_injection_detected: bool = False
 
 
-class ViolationType:
+class ViolationType(str, Enum):
     """Marker values telling whether a violation came from the input or the output."""
 
-    INPUT_VIOLATION = auto()
-    OUTPUT_VIOLATION = auto()
+    INPUT_VIOLATION = "input_violation"
+    OUTPUT_VIOLATION = "output_violation"

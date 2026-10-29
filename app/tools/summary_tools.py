@@ -44,6 +44,10 @@ NO_ACCOUNT_MATCH = (
     "NO_MATCH: no account head has that name. If the user meant a metric (deposits, loans, "
     "income, expenses, assets, ...), call get_metric_totals instead."
 )
+ACCOUNT_TOTAL_NOTE = (
+    "total is the sum of the matched heads without double counting; heads with part_of are "
+    "already inside that group's balance. Never add them to the group."
+)
 
 
 def _num(value: Any, places: int = AMOUNT_PLACES) -> float | None:
@@ -421,7 +425,8 @@ def get_account_balance(
     """
     The balance of specific account heads (products such as "child saving", "fixed saving",
     "house rent expense"), found by part of their name or by code, totalled over your branches.
-    ONE call answers "what is the balance of <account>"; no lookup step is needed.
+    ONE call answers "what is the balance of <account>"; no lookup step is needed. Use `total`
+    for the combined balance: heads marked `part_of` are already inside their group.
     """
 
     def action() -> str:
@@ -429,21 +434,42 @@ def get_account_balance(
         rows = service.get_account_balances(name_contains, head_code, date, branches)
         if not rows:
             return NO_ACCOUNT_MATCH
-        heads = [
-            _compact(
-                {
-                    "head_code": row["head_code"],
-                    "name": row["head_name_clean"],
-                    "subcategory": row["financial_subcategory"],
-                    "is_group": not row["is_leaf"] or None,
-                    "balance": _num(row["balance"]),
-                }
+        groups = [row["head_code"] for row in rows if not row["is_leaf"]]
+        heads, total = [], Decimal(0)
+        for row in rows:
+            parent = _matched_parent(row["head_code"], groups)
+            if parent is None and row["balance"] is not None:
+                total += Decimal(str(row["balance"]))
+            heads.append(
+                _compact(
+                    {
+                        "head_code": row["head_code"],
+                        "name": row["head_name_clean"],
+                        "subcategory": row["financial_subcategory"],
+                        "is_group": not row["is_leaf"] or None,
+                        "part_of": parent,
+                        "balance": _num(row["balance"]),
+                    }
+                )
             )
-            for row in rows
-        ]
-        return _reply({"date_ad": rows[0]["date_ad"], "heads": heads})
+        return _reply(
+            {
+                "date_ad": rows[0]["date_ad"],
+                "total": _num(total),
+                "total_note": ACCOUNT_TOTAL_NOTE,
+                "heads": heads,
+            }
+        )
 
     return _run(action)
+
+
+def _matched_parent(head_code: str, group_codes: list[str]) -> str | None:
+    """The matched group this head belongs to, so its balance is not counted twice."""
+    for group in group_codes:
+        if head_code != group and head_code.startswith(f"{group}."):
+            return group
+    return None
 
 
 def _ratio_values(rows: list[dict[str, Any]], names: list[str], branch: str | None) -> list[dict]:

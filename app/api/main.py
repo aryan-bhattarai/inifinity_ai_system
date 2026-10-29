@@ -16,7 +16,8 @@ Routes:
     - ``GET /api/chat/quick-questions``, ``POST /api/chat/quick``: fixed questions, no LLM.
     - ``GET /api/conversations``, ``GET /api/conversations/{id}``: the caller's own history only.
       A missing conversation and another user's conversation give the same 404.
-    - ``POST /api/chat/stream``: runs the agent graph and streams server-sent events.
+    - ``POST /api/chat/stream``: runs the agent graph and streams server-sent events. Answer text
+      is sent only after the output Guard has passed it (or as a fixed fallback text).
 
 Every route except the three auth routes depends on ``get_current_user``. The user id, client
 id and branch scope for a chat turn come only from the verified token; the request supplies the
@@ -52,7 +53,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
-from langchain_core.messages import AIMessage, ToolMessage
+from langchain_core.messages import ToolMessage
 from sse_starlette.sse import EventSourceResponse
 
 from app.agent.config_keys import TURN_STARTED_AT_KEY
@@ -108,6 +109,11 @@ logger = ConsoleLogger(name="API")
 DEVELOPMENT_ENV = "development"
 ANY_ORIGIN = "*"
 GENERIC_STREAM_ERROR = "The request could not be completed."
+TOOL_NODE = "tool_execution_node"
+# The only nodes whose final_output may be streamed: the output Guard and the fixed-text fallbacks.
+USER_VISIBLE_NODES = frozenset(
+    {"output_sanitization_node", "graceful_fallback_node", "security_fallback_node"}
+)
 
 
 def allowed_cors_origins() -> list[str]:
@@ -257,7 +263,7 @@ async def quick_chat(req: QuickQuestionRequest, user: UserContext = Depends(enfo
         )
 
     try:
-        # Defaults to '2025-07-15' internally as requested by the data context
+        # Uses the latest date with data for the user's branches
         response_md = await run_in_threadpool(execute_quick_question, req.question_id, user)
     except ValueError as e:
         await log_turn(str(e), TurnStatus.ERROR)
@@ -332,46 +338,38 @@ async def chat_stream(req: ChatRequest, user: UserContext = Depends(enforce_rate
         )
 
         try:
-            # We use astream with stream_mode="messages" because the graph nodes
-            # are currently synchronous and don't natively stream LLM tokens.
-            # This captures the node outputs as they are generated.
-            async for msg, metadata in graph.astream(
-                {"user_input": req.message}, config=config, stream_mode="messages"
+            # "updates" mode yields each node's state change. Only text that passed the output
+            # Guard (or a fixed fallback text) is sent, so a blocked answer never reaches the user.
+            async for update in graph.astream(
+                {"user_input": req.message}, config=config, stream_mode="updates"
             ):
-                node_name = metadata.get("langgraph_node")
+                for node_name, delta in update.items():
+                    if not isinstance(delta, dict):
+                        continue
 
-                # If a tool was called, we can optionally notify the frontend
-                if isinstance(msg, ToolMessage):
-                    yield {
-                        "event": "tool_start",
-                        "data": json.dumps({"tool": msg.name or "database_query"}),
-                    }
+                    # If a tool was called, we can optionally notify the frontend
+                    if node_name == TOOL_NODE:
+                        for msg in delta.get("messages", []):
+                            if isinstance(msg, ToolMessage):
+                                yield {
+                                    "event": "tool_start",
+                                    "data": json.dumps({"tool": msg.name or "database_query"}),
+                                }
+                        continue
 
-                # The list of nodes that generate the final AI response intended for the user
-                FINAL_OUTPUT_NODES = {
-                    "conversational_node",
-                    "scope_guard_node",
-                    "balance_executor_node",
-                    "ratio_executor_node",
-                    "trend_executor_node",
-                    "anomaly_executor_node",
-                    "comparison_executor_node",
-                    "report_orchestrator_node",
-                    "graceful_fallback_node",
-                    "security_fallback_node",
-                }
-
-                if isinstance(msg, AIMessage) and msg.content and node_name in FINAL_OUTPUT_NODES:
-                    content = msg.content
+                    content = delta.get("final_output")
+                    if node_name not in USER_VISIBLE_NODES or not isinstance(content, str):
+                        continue
+                    if not content:
+                        continue
                     # If it returns a chart SVG, send it as a special chart event
-                    if isinstance(content, str) and content.startswith("CHART_SVG:"):
+                    if content.startswith("CHART_SVG:"):
                         svg = content[len("CHART_SVG:") :]
                         yield {
                             "event": "chart",
                             "data": json.dumps({"svg": svg, "title": "Generated Chart"}),
                         }
                     else:
-                        # Stream the text back. We yield it all at once since it's already generated.
                         yield {"event": "token", "data": json.dumps({"text": content})}
 
         except Exception as e:

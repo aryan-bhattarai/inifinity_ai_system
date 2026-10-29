@@ -3,10 +3,11 @@
 Agent graph node that runs after ``persist_conversation_node`` and then ends the graph.
 ``save_memory_node`` stores the full ``messages`` list for the thread in
 ``RedisShortTermMemory``. With no thread id in the config nothing is saved, so unscoped turns
-never leak into a shared memory.
+never leak into a shared memory. A turn blocked by the input or output Guard is left out, so
+the blocked prompt or answer is never sent to the model again as history.
 
 State keys:
-    - Reads: ``messages``; config key ``thread_id``.
+    - Reads: ``messages``, ``security_violation``; config key ``thread_id``.
     - Writes: nothing (returns an empty update).
 
 Depends on:
@@ -22,6 +23,7 @@ Used by:
 
 from typing import Any
 
+from langchain_core.messages import BaseMessage, HumanMessage
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.state import AgentState
@@ -38,7 +40,17 @@ def save_memory_node(state: AgentState, config: RunnableConfig) -> dict[str, Any
         logger.warning("No memory thread id in config: conversation memory not saved")
         return {}
 
-    messages = state.get("messages", [])
+    messages = list(state.get("messages", []))
+    if state.get("security_violation"):
+        messages = messages_before_current_turn(messages)
     RedisShortTermMemory().save(thread_id, messages)
 
     return {}
+
+
+def messages_before_current_turn(messages: list[BaseMessage]) -> list[BaseMessage]:
+    """History without the latest question and everything after it (a blocked turn)."""
+    for index in range(len(messages) - 1, -1, -1):
+        if isinstance(messages[index], HumanMessage):
+            return messages[:index]
+    return messages

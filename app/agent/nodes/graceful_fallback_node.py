@@ -1,7 +1,8 @@
 """Graceful fallback: generic apology when tool retries are exhausted.
 
 Agent graph node reached from ``route_from_validator`` when ``tool_retries`` reaches
-``MAX_TOOL_RETRIES``. ``graceful_fallback_node`` sets a fixed, non-technical apology as
+``MAX_TOOL_RETRIES``, or from ``check_executor_tools`` when an executor still asks for tools
+after ``MAX_TOTAL_TOOL_CALLS`` rounds. ``graceful_fallback_node`` sets a fixed, non-technical apology as
 ``final_output`` and leaks no error detail to the user.
 
 State keys:

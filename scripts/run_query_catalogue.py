@@ -234,14 +234,38 @@ async def run_with_retries(graph, item, user, expected, args) -> dict[str, Any]:
 
 
 def already_done(out: Path) -> set[str]:
-    """Query ids that already have a result in the output file."""
+    """Query ids that already have a successful result; failed questions are run again."""
+    return {r["query_id"] for r in read_records(out) if r.get("query_id") and not r.get("error")}
+
+
+def read_records(out: Path) -> list[dict[str, Any]]:
+    """The result records of the output file, skipping a half-written line (run stopped mid-write)."""
     if not out.exists():
-        return set()
-    done = set()
+        return []
+    records = []
     for line in out.read_text(encoding="utf-8").splitlines():
-        if line.strip():
-            done.add(json.loads(line)["query_id"])
-    return done
+        try:
+            record = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if isinstance(record, dict):
+            records.append(record)
+    return records
+
+
+def append_record(out: Path, record: dict[str, Any]) -> None:
+    """Appends one JSON line, starting a new line if the file ends in a half-written one."""
+    starts_clean = not out.exists() or out.stat().st_size == 0
+    if not starts_clean:
+        with out.open("rb") as handle:
+            handle.seek(-1, 2)
+            starts_clean = handle.read(1) == b"\n"
+    with out.open("a", encoding="utf-8") as handle:
+        handle.write(
+            ("" if starts_clean else "\n")
+            + json.dumps(record, ensure_ascii=False, default=str)
+            + "\n"
+        )
 
 
 def select(questions: list[CatalogueQuestion], args, done: set[str]) -> list[CatalogueQuestion]:
@@ -254,8 +278,9 @@ def select(questions: list[CatalogueQuestion], args, done: set[str]) -> list[Cat
 
 
 def print_summary(out: Path) -> None:
-    """Totals over every result in the output file."""
-    results = [json.loads(line) for line in out.read_text(encoding="utf-8").splitlines() if line]
+    """Totals over the latest result of each question in the output file."""
+    latest = {r["query_id"]: r for r in read_records(out) if r.get("query_id")}
+    results = list(latest.values())
     ok = [r for r in results if not r.get("error")]
     cost = sum(Decimal(r["cost_usd"]) for r in ok)
     tokens = sum(r["input_tokens"] + r["output_tokens"] for r in ok)
@@ -320,8 +345,7 @@ async def main() -> None:
         for number, item in enumerate(todo, start=1):
             print(f"[{number}/{len(todo)}] {item.query_id}: {item.question}")
             record = await run_with_retries(graph, item, user, expected.get(item.query_id), args)
-            with out.open("a", encoding="utf-8") as handle:
-                handle.write(json.dumps(record, ensure_ascii=False, default=str) + "\n")
+            append_record(out, record)
             if record.get("error"):
                 print(f"    ERROR {record['error'][:200]}")
             else:

@@ -263,6 +263,30 @@ class OtherToolTests(unittest.TestCase):
         result = run(summary_tools.get_account_balance, {"name_contains": "child saving"}, service)
         self.assertEqual(result["heads"][0]["balance"], 6647866.55)
         self.assertNotIn("is_group", result["heads"][0])
+        self.assertEqual(result["total"], 6647866.55)
+
+    def test_account_balance_total_does_not_count_a_group_and_its_sub_heads_twice(self) -> None:
+        def head(code: str, leaf: bool, balance: str) -> dict:
+            return {
+                "date_ad": "d",
+                "head_code": code,
+                "head_name_clean": code,
+                "is_leaf": leaf,
+                "financial_subcategory": None,
+                "balance": D(balance),
+            }
+
+        service = MagicMock()
+        service.get_account_balances.return_value = [
+            head("30", False, "100.00"),
+            head("30.1", True, "60.00"),
+            head("30.2", True, "40.00"),
+            head("300.1", True, "5.00"),
+        ]
+        result = run(summary_tools.get_account_balance, {"name_contains": "saving"}, service)
+        self.assertEqual(result["total"], 105.0)
+        parents = {h["head_code"]: h.get("part_of") for h in result["heads"]}
+        self.assertEqual(parents, {"30": None, "30.1": "30", "30.2": "30", "300.1": None})
 
     def test_account_balance_query_is_bound_and_needs_a_name_or_code(self) -> None:
         sql, params = captured(lambda s: s.get_account_balances(name_contains="child"))
