@@ -174,7 +174,7 @@ def stream_answer(prompt: str) -> None:
             for event in client.stream_chat(prompt, st.session_state.conversation_id):
                 if event.name == "token":
                     text_parts.append(event.data.get("text", ""))
-                    placeholder.write("\n\n".join(text_parts))
+                    placeholder.write("".join(text_parts))
                 elif event.name == "chart":
                     svg = event.data.get("svg", "")
                     st.components.v1.html(svg, height=CHART_HEIGHT)
@@ -196,7 +196,7 @@ def stream_answer(prompt: str) -> None:
             failed = True
             st.error(f"Cannot reach the API: {exc}")
     if text_parts:
-        st.session_state.messages.append({"role": "assistant", "content": "\n\n".join(text_parts)})
+        st.session_state.messages.append({"role": "assistant", "content": "".join(text_parts)})
     if not failed:
         st.rerun()  # refreshes the sidebar list of chats
 
