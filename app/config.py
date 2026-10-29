@@ -178,6 +178,12 @@ class Settings(BaseSettings):
     MAX_RETRIES: int = 3
     MAX_TOOL_RETRIES: int = 3
     MAX_TOTAL_TOOL_CALLS: int = 6
+    # Size limits for what is sent to the language model (its context window is finite).
+    # One tool result keeps at most this many rows / characters; the rest is reported as omitted.
+    MAX_TOOL_RESULT_ROWS: int = 30
+    MAX_TOOL_RESULT_CHARS: int = 12000
+    # Upper bound for all message text in one model call; older tool results are shortened first.
+    MAX_PROMPT_CHARS: int = 200000
 
     # LLM Latency & Failover Resilience
     PRIMARY_LLM_TIMEOUT: float = 15.0  # Timeout (seconds) for primary LLM calls

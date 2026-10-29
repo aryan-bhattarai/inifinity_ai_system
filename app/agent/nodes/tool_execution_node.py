@@ -14,6 +14,8 @@ State keys:
 
 Depends on:
     - ``app.agent.state``: ``AgentState``.
+    - ``app.agent.tool_output``: ``limit_tool_output`` caps rows and characters of each result.
+    - ``app.config``: ``MAX_TOOL_RESULT_ROWS`` and ``MAX_TOOL_RESULT_CHARS``.
     - ``app.tools``: ``all_tools`` registry of tool callables.
     - ``app.logger.console``: ``ConsoleLogger``.
     - ``langchain_core``: ``ToolMessage`` and ``RunnableConfig``.
@@ -34,6 +36,8 @@ from langchain_core.messages import ToolMessage
 from langchain_core.runnables import RunnableConfig
 
 from app.agent.state import AgentState
+from app.agent.tool_output import limit_tool_output
+from app.config import get_settings
 from app.logger.console import ConsoleLogger
 from app.tools import all_tools
 
@@ -55,6 +59,7 @@ def tool_execution_node(state: AgentState) -> dict[str, Any]:
 
     # Create a mapping of tool names to functions
     tool_map = {t.name: t for t in all_tools}
+    settings = get_settings()
 
     # Build a RunnableConfig that carries user_context to the tool
     user_context = state.get("user_context")
@@ -72,7 +77,11 @@ def tool_execution_node(state: AgentState) -> dict[str, Any]:
 
                 # Create a ToolMessage with the result
                 tool_msg = ToolMessage(
-                    content=str(result), name=tool_name, tool_call_id=tool_call_id
+                    content=limit_tool_output(
+                        str(result), settings.MAX_TOOL_RESULT_ROWS, settings.MAX_TOOL_RESULT_CHARS
+                    ),
+                    name=tool_name,
+                    tool_call_id=tool_call_id,
                 )
                 tool_responses.append(tool_msg)
             except Exception as e:
