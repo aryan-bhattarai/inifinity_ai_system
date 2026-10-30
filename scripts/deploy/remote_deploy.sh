@@ -45,7 +45,7 @@ if (echo > /dev/tcp/127.0.0.1/8090) >/dev/null 2>&1; then echo "  [ERROR] port 8
 echo "[3/5] replace the code (keeps .env, .venv, certificates, logs)"
 cd "$MAIN" && rm -rf app scripts tests database docs proto
 tar xzf "$REL" -C "$MAIN" || exit 1
-cp scripts/launch_main.sh scripts/launch_all.sh scripts/run_api.sh . && chmod +x launch_main.sh launch_all.sh run_api.sh
+cp scripts/launch_main.sh scripts/launch_all.sh scripts/run_api.sh scripts/run_streamlit.sh . && chmod +x launch_main.sh launch_all.sh run_api.sh run_streamlit.sh
 echo "  code files: $(find app -name '*.py' | wc -l) python modules under app/"
 
 GUARD_SCRIPT="$HOME/infinity_ai_guard/scripts/launch_replicas.sh"
@@ -60,5 +60,5 @@ echo "[4/5] compile check with the server's Python"
 if .venv/bin/python -m compileall -q app scripts tests streamlit_app.py; then echo "  all files compile"; else echo "  [ERROR] compile errors"; exit 1; fi
 
 echo "[5/5] launcher syntax"
-for f in launch_main.sh launch_all.sh run_api.sh; do bash -n "$f" && echo "  $f: syntax ok" || exit 1; done
+for f in launch_main.sh launch_all.sh run_api.sh run_streamlit.sh; do bash -n "$f" && echo "  $f: syntax ok" || exit 1; done
 echo "Release $TS is in place. Start it with: ~/infinity_ai_main/launch_all.sh --start"
