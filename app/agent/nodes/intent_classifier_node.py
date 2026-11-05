@@ -15,6 +15,7 @@ State keys:
       there is no question.
 
 Depends on:
+    - ``app.agent.scope_policy``: ``apply_scope_policy`` corrects a wrongly chosen ``scope_guard``.
     - ``app.agent.state``: ``AgentState``.
     - ``app.config``: classifier provider, model, key, timeout and retry settings.
     - ``app.llm.factory``: ``LLMFactory`` creates the provider client.
@@ -27,6 +28,8 @@ Used by:
     - ``tests/test_graph_async_sync.py``: patches ``_get_classifier_client``.
 
 Notes:
+    - A ``scope_guard`` route for a question about the institution's own figures ("what is my
+      equity") is changed to ``balance_executor`` by the scope policy.
     - The LLM reply is untrusted. The route is not validated here; ``route_query`` maps
       unknown values to ``balance_executor``.
     - ``is_answerable`` and ``suggested_chart`` come straight from the model output.
@@ -39,6 +42,7 @@ from typing import Any
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from app.agent.scope_policy import apply_scope_policy
 from app.agent.state import AgentState
 from app.config import get_settings
 from app.llm.factory import LLMFactory
@@ -65,6 +69,16 @@ def _guarded_question(state: AgentState) -> str:
         if isinstance(message, HumanMessage):
             return message.content if isinstance(message.content, str) else ""
     return ""
+
+
+def _classification_update(parsed: dict[str, Any], question: str) -> dict[str, Any]:
+    """The state update for a parsed classifier answer, after the scope policy has checked it."""
+    corrected = apply_scope_policy(parsed, question)
+    return {
+        "route": corrected.get("route", "balance_executor"),
+        "is_answerable": corrected.get("is_answerable", True),
+        "suggested_chart": corrected.get("suggested_chart", "none"),
+    }
 
 
 def _get_classifier_client():
@@ -108,11 +122,7 @@ def intent_classifier_node(
             },
         )
 
-        return {
-            "route": parsed.get("route", "balance_executor"),
-            "is_answerable": parsed.get("is_answerable", True),
-            "suggested_chart": parsed.get("suggested_chart", "none"),
-        }
+        return _classification_update(parsed, user_input)
 
     except Exception as e:
         logger.error(f"Intent classification failed: {e}")
@@ -151,11 +161,7 @@ async def async_intent_classifier_node(
             },
         )
 
-        return {
-            "route": parsed.get("route", "balance_executor"),
-            "is_answerable": parsed.get("is_answerable", True),
-            "suggested_chart": parsed.get("suggested_chart", "none"),
-        }
+        return _classification_update(parsed, user_input)
 
     except Exception as e:
         logger.error(f"Async intent classification failed: {e}")

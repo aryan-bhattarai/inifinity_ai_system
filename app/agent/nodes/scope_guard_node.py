@@ -1,9 +1,9 @@
 """Scope guard: explain politely when a question needs data the system does not hold.
 
-Agent graph node for route ``scope_guard``. ``_guess_context`` uses keyword heuristics (no
+Agent graph node for route ``scope_guard``. ``guess_scope_context`` uses keyword heuristics (no
 LLM call, zero cost) to guess the out-of-scope topic (credit risk, transactions, pricing,
-collateral, KYC, AML, customer analytics, branch operations, or unsupported) and the extra
-data that would be needed. ``scope_guard_node`` renders the canned response for that topic.
+collateral, KYC, AML, customer analytics, branch operations, or ``UNMATCHED_CATEGORY`` when no
+keyword matched) and the extra data that would be needed. ``scope_guard_node`` renders the canned response for that topic.
 
 State keys:
     - Reads: ``user_input``.
@@ -17,6 +17,8 @@ Depends on:
 
 Used by:
     - ``app.agent.graph``: node ``scope_guard_node``; next node is ``response_tagger_node``.
+    - ``app.agent.scope_policy``: ``guess_scope_context`` tells whether any out-of-scope keyword
+      matches.
 
 Notes:
     - Matching is plain substring search over lowercase text, so short keywords can match
@@ -29,12 +31,12 @@ from langchain_core.messages import AIMessage
 
 from app.agent.state import AgentState
 from app.logger.console import ConsoleLogger
-from app.prompts.scope_guard_response import get_scope_guard_response
+from app.prompts.scope_guard_response import UNMATCHED_CATEGORY, get_scope_guard_response
 
 logger = ConsoleLogger(name="LangGraph_nodes")
 
 
-def _guess_context(user_input: str) -> tuple[str, str]:
+def guess_scope_context(user_input: str) -> tuple[str, str]:
     """Uses a comprehensive zero-cost heuristic to guess the out-of-scope category."""
     text = user_input.lower()
 
@@ -138,6 +140,9 @@ def _guess_context(user_input: str) -> tuple[str, str]:
             "customer",
             "member",
             "depositor",
+            "borrower",
+            "client",
+            "holder",
             "who",
             "person",
             "individual",
@@ -154,7 +159,7 @@ def _guess_context(user_input: str) -> tuple[str, str]:
     if any(w in text for w in ["service center", "manager", "teller"]):
         return "Branch Operations", "branch personnel/operations data"
 
-    return "Unsupported Topic", "additional CBS datasets beyond account-head snapshots"
+    return UNMATCHED_CATEGORY, "additional CBS datasets beyond account-head snapshots"
 
 
 def scope_guard_node(state: AgentState) -> dict[str, Any]:
@@ -163,7 +168,7 @@ def scope_guard_node(state: AgentState) -> dict[str, Any]:
     Returns a polite explanation of what additional data would be needed.
     """
     user_input = state.get("user_input", "")
-    category, additional_data = _guess_context(user_input)
+    category, additional_data = guess_scope_context(user_input)
 
     response = get_scope_guard_response(category, additional_data)
 

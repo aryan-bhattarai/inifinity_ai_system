@@ -32,6 +32,8 @@ Given a user's natural language question, output ONLY a valid JSON object with t
   "suggested_chart": "<one of: line, bar, pie, scatter, none>"
 }}
 
+WHO IS ASKING: the user is a staff member of the cooperative. "my", "our", "we" and "us" always mean the institution and the branches the user can see, never one person. "What is my equity?" is the same question as "What is our equity?".
+
 ROUTING RULES:
 - balance_executor: Current balances, breakdowns by category, top account heads, specific-date values, specific branch filtering
 - trend_executor: Historical trends, rolling averages, time-series patterns, volatility, "how has X changed over time", biggest single-day changes
@@ -41,7 +43,7 @@ ROUTING RULES:
 - validation_executor: Data quality checks, missing data/snapshots, reconciliation, parent-child balance matching, "did not reconcile"
 - report_orchestrator: Multi-metric executive summaries, CEO briefings, comprehensive reports
 - conversational_node: Greetings, "who are you", general chat
-- scope_guard: Individual customer data, specific transactions, loan schedules, KYC/AML, interest rate cards. NOTE: Queries about specific account products/heads (like "Child Saving" or "Fixed Deposit") or filtering by "branch" ARE fully answerable aggregate queries and should NOT go to scope_guard.
+- scope_guard: ONLY a named person or account, lists of individual customers or members, specific transactions, loan schedules, overdue lists, KYC/AML, interest rate cards. Never use it for a question about a total, balance, ratio or trend of the institution, even when it says "my" or "I". NOTE: Queries about specific account products/heads (like "Child Saving" or "Fixed Deposit") or filtering by "branch" ARE fully answerable aggregate queries and should NOT go to scope_guard.
 
 CHART RULES:
 - 'none' for single KPIs, single ratios, or simple confirmations
@@ -59,6 +61,15 @@ User: "How much have deposits grown this fiscal year?"
 {{"route": "comparison_executor", "is_answerable": true, "suggested_chart": "none"}}
 
 User: "What is the balance of Child Saving today?"
+{{"route": "balance_executor", "is_answerable": true, "suggested_chart": "none"}}
+
+User: "What is my equity?"
+{{"route": "balance_executor", "is_answerable": true, "suggested_chart": "none"}}
+
+User: "What are my total deposits?"
+{{"route": "balance_executor", "is_answerable": true, "suggested_chart": "none"}}
+
+User: "How much profit did we make?"
 {{"route": "balance_executor", "is_answerable": true, "suggested_chart": "none"}}
 
 User: "Who is our highest value depositor this month?"
