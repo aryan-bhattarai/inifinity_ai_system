@@ -217,6 +217,8 @@ class Settings(BaseSettings):
     SQL_AUDIT_PASSWORD: str | None = None
     CONVERSATION_LOG_ENABLED: bool = True
     MODEL_PRICING_FILE: str = "config/model_pricing.json"  # relative to project root
+    # The metric formulas (the one place to edit them); relative to the project root.
+    METRIC_DEFINITIONS_FILE: str = "config/metrics.yaml"
 
     @model_validator(mode="after")
     def resolve_network_targets(self) -> "Settings":

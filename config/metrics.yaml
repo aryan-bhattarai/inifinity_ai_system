@@ -1,0 +1,122 @@
+# =============================================================================
+# metrics.yaml - THE ONE PLACE where every metric formula is defined.
+#
+# The database tables DIM_METRIC_GROUP and MAP_METRIC_ACCOUNT are a copy of this file, and the
+# AI's prompts and tool descriptions are built from it. Do not edit those tables by hand.
+#
+# To change a formula:
+#   1. Edit this file.
+#   2. See what would change (reads only, changes nothing):
+#          python -m scripts.apply_metrics
+#   3. Apply it and recompute the stored figures:
+#          python -m scripts.apply_metrics --apply --recompute
+#      (--from-date YYYY-MM-DD recomputes only from that date on; the default is every date.)
+#   4. Commit the file and deploy, so the AI's descriptions match the numbers.
+#
+# How a metric is written:
+#   name:        exact name the AI and the tools use (letters, spaces and & only).
+#   kind:        stock (a balance on one day) or flow (cumulative since the fiscal year start).
+#   description: one line shown to the AI; also stored in the database.
+#   note:        optional caveat, stored in the database.
+#   add:         account heads added up.
+#   subtract:    optional, account heads taken away (for net figures such as Net Profit).
+#
+# Account heads: an exact leaf head ("30.1"), or a group ending in .* ("30.*" = every leaf head
+# whose code starts with "30.", today 30.1 to 30.4). A group also picks up heads added to it
+# later, the next time this file is applied. Only leaf heads are counted: a group's own total row
+# ("30") is never added, so nothing is counted twice.
+#
+# Removing or renaming a metric is not supported by the apply script yet (the ratio procedure
+# and the stored history use the names); the script refuses it.
+# =============================================================================
+
+# What "balance" / "total balance" means when the user names no metric: one account group.
+balance:
+  group: "90"
+  label: Bank Balance
+  description: "Sum of all account heads 90.* (Bank Balance: 90.1 to 90.5)"
+
+metrics:
+  - name: Total Deposits
+    kind: stock
+    description: sum of all deposit account heads.
+    note: Use governed hierarchy. Leaves only.
+    add: ["30.*"]
+
+  - name: Total Loans
+    kind: stock
+    description: sum of all loan account heads.
+    note: Confirm gross vs net presentation.
+    add: ["110.*"]
+
+  - name: Total Income
+    kind: flow
+    description: sum of the income heads.
+    note: Cumulative within FY.
+    add: ["160.*"]
+
+  - name: Total Expenses
+    kind: flow
+    description: sum of the expense heads.
+    note: Cumulative within FY.
+    add: ["150.*"]
+
+  - name: Cash & Bank
+    kind: stock
+    description: cash in hand plus bank balances.
+    add: ["80.*", "90.*"]
+
+  - name: Total Investments
+    kind: stock
+    description: sum of all investment heads.
+    add: ["100.*"]
+
+  - name: Total Borrowings
+    kind: stock
+    description: sum of all borrowing heads.
+    add: ["40.*"]
+
+  - name: Share Capital
+    kind: stock
+    description: paid-up share capital.
+    add: ["10.*"]
+
+  - name: Reserves & Funds
+    kind: stock
+    description: all reserve and fund heads.
+    add: ["20.*"]
+
+  - name: Liquid Assets
+    kind: stock
+    description: cash + bank + eligible liquid investments.
+    note: Eligibility must be configured.
+    add: ["80.*", "90.*"]
+
+  - name: Total Liabilities
+    kind: stock
+    description: deposits + borrowings + security deposits + payables + other liabilities.
+    add: ["30.*", "40.*", "50.*", "60.*", "70.*"]
+
+  - name: Total Assets
+    kind: stock
+    description: cash + bank + investments + loans + receivables + fixed + other assets.
+    add: ["80.*", "90.*", "100.*", "110.*", "120.*", "130.*", "140.*"]
+
+  - name: Total Equity
+    kind: stock
+    description: share capital + reserves & funds.
+    add: ["10.*", "20.*"]
+
+  - name: Net Interest Income
+    kind: flow
+    description: interest income minus interest expense.
+    note: Map all interest heads.
+    add: ["160.4", "160.5", "160.13"]
+    subtract: ["150.8.*"]
+
+  - name: Net Profit
+    kind: flow
+    description: Total Income minus Total Expenses.
+    note: Cumulative FY figures.
+    add: ["160.*"]
+    subtract: ["150.*"]

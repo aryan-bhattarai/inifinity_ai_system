@@ -1,12 +1,14 @@
 """Shared prompt blocks injected into the executor system prompts.
 
 Agent graph prompt layer. Holds reusable text constants: ``SUPPORTED_METRICS`` (exact
-metric names), ``STOCK_VS_FLOW_RULES``, ``NEPAL_CALENDAR_RULES`` (BS months and fiscal
+metric names, their descriptions and the meaning of "balance", built from
+``config/metrics.yaml``), ``STOCK_VS_FLOW_RULES``, ``NEPAL_CALENDAR_RULES`` (BS months and fiscal
 year), ``CONTEXT_HANDLING_RULES``, ``BRANCH_CONTEXT_RULES`` and ``EXECUTOR_BASE_RULES``
 (formatting and number anti-corruption rules). Each executor imports only the blocks it
 needs to keep token usage low.
 
 Depends on:
+    - ``app.metric_definitions``: ``get_metric_catalog`` (metric names, kinds, descriptions).
 
 Used by:
     - ``app.prompts.*_prompt``: each prompt builder embeds the blocks it needs.
@@ -17,28 +19,35 @@ Notes:
       executor prompt carries the branch access rules. It must stay an f-string and
       ``BRANCH_CONTEXT_RULES`` must be defined above it. Any new literal ``{`` or ``}`` in it
       has to be doubled.
+    - ``SUPPORTED_METRICS`` is built once at import; a broken metrics file stops the service.
 """
 
-SUPPORTED_METRICS = """SUPPORTED METRICS (use these exact names in metric_names):
+from app.metric_definitions import MetricCatalog, get_metric_catalog
+from app.metric_definitions.models import FLOW_KIND, STOCK_KIND
+
+ACCOUNT_GROUPS = "ACCOUNT GROUPS (group_code for get_head_breakdown): 10 Share Capital, 20 Reserves & Funds, 30 Deposits, 40 Borrowings, 50 Security Deposits, 60 Liability A/C (payables), 70 Other Liabilities, 80 Cash, 90 Bank Balance, 100 Investments, 110 Loans, 120 Receivables, 130 Fixed Assets, 140 Other Assets, 150 Expenses (150.8 Staff, 150.9 Interest, 150.12 Committee, 150.17 Office Operating), 160 Interest & Other Income."
+FETCHING_RULE = 'FETCHING RULE: fetch only the metrics the user named or clearly asked for. Never fetch related metrics "for context". Totals such as Total Assets, Total Liabilities and Net Profit are already computed in the database: do not rebuild them from their parts.'
+
+
+def _metric_lines(catalog: MetricCatalog, kind: str) -> str:
+    """One ``- name: description`` line per metric of one kind, in file order."""
+    return "\n".join(f"- {metric.name}: {metric.description}" for metric in catalog.of_kind(kind))
+
+
+def build_supported_metrics(catalog: MetricCatalog) -> str:
+    """The SUPPORTED METRICS block, built from the metric definitions file."""
+    balance = catalog.balance
+    return f"""SUPPORTED METRICS (use these exact names in metric_names):
 STOCK metrics (a balance on one day; never add them up across dates):
-- Total Deposits: sum of all deposit account heads.
-- Total Loans: sum of all loan account heads.
-- Cash & Bank: cash in hand plus bank balances.
-- Total Investments: sum of all investment heads.
-- Total Borrowings: sum of all borrowing heads.
-- Share Capital: paid-up share capital.
-- Reserves & Funds: all reserve and fund heads.
-- Liquid Assets: cash + bank + eligible liquid investments.
-- Total Liabilities: deposits + borrowings + security deposits + payables + other liabilities.
-- Total Assets: cash + bank + investments + loans + receivables + fixed + other assets.
-- Total Equity: share capital + reserves & funds.
+{_metric_lines(catalog, STOCK_KIND)}
 FLOW metrics (cumulative since the start of the fiscal year; reset at the new year):
-- Total Income and Total Expenses: sum of the income / expense heads.
-- Net Interest Income: interest income minus interest expense.
-- Net Profit: Total Income minus Total Expenses.
-ACCOUNT GROUPS (group_code for get_head_breakdown): 10 Share Capital, 20 Reserves & Funds, 30 Deposits, 40 Borrowings, 50 Security Deposits, 60 Liability A/C (payables), 70 Other Liabilities, 80 Cash, 90 Bank Balance, 100 Investments, 110 Loans, 120 Receivables, 130 Fixed Assets, 140 Other Assets, 150 Expenses (150.8 Staff, 150.9 Interest, 150.12 Committee, 150.17 Office Operating), 160 Interest & Other Income.
-BALANCE: the word "balance" or "total balance" on its own means the sum of everything inside the 90.* account heads (Bank Balance). It is not Total Assets, Total Deposits or any other metric above.
-FETCHING RULE: fetch only the metrics the user named or clearly asked for. Never fetch related metrics "for context". Totals such as Total Assets, Total Liabilities and Net Profit are already computed in the database: do not rebuild them from their parts."""
+{_metric_lines(catalog, FLOW_KIND)}
+{ACCOUNT_GROUPS}
+BALANCE: the word "balance" or "total balance" on its own means the sum of everything inside the {balance.pattern} account heads ({balance.label}). It is not Total Assets, Total Deposits or any other metric above.
+{FETCHING_RULE}"""
+
+
+SUPPORTED_METRICS = build_supported_metrics(get_metric_catalog())
 
 STOCK_VS_FLOW_RULES = """STOCK VS FLOW & TRENDS:
 - STOCK (Assets/Liabilities/Equity): BAL_CURRENT = point-in-time balance. Never sum across dates.

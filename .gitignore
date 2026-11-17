@@ -22,5 +22,8 @@ test_graph_non_interactive.py
 *.local.md
 /data/*.local.csv
 
+# Backups of the metric definitions written by scripts.apply_metrics
+/data/metric_backups/
+
 # Query catalogue run results (answers contain bank figures)
 /data/eval_runs/

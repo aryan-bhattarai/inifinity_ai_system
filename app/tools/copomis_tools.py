@@ -12,6 +12,7 @@ the system does. Results are JSON strings; empty results return an ``ERROR_NO_DA
 message.
 
 Depends on:
+    - ``app.metric_definitions``: metric names and the "balance" group (``config/metrics.yaml``).
     - ``app.services.copomis_data_service``: ``CopomisDataService`` queries.
     - ``app.services.user_service``: ``UserContext`` and branch validation.
     - ``app.tenancy.data_source``: resolves the database for the user's client.
@@ -33,13 +34,32 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
+from app.metric_definitions import get_metric_catalog
 from app.services.copomis_data_service import CopomisDataService
 from app.services.user_service import UserContext
 from app.tenancy.data_source import UnknownDataSourceError, get_data_source_resolver
 
-# The account group that defines "balance": the 90.* heads (Bank Balance).
-TOTAL_BALANCE_GROUP = "90"
-TOTAL_BALANCE_DEFINITION = "Sum of all account heads 90.* (Bank Balance: 90.1 to 90.5)"
+_METRIC_CATALOG = get_metric_catalog()
+# The account group that defines "balance", from config/metrics.yaml (today 90.*, Bank Balance).
+TOTAL_BALANCE_GROUP = _METRIC_CATALOG.balance.group
+TOTAL_BALANCE_DEFINITION = _METRIC_CATALOG.balance.description
+
+# Tool descriptions that name metrics or the balance group are built from the metrics file, so
+# they always match what the database computes.
+METRIC_SNAPSHOT_DESCRIPTION = (
+    "Fetch pre-computed composite metric values. Use `date` for a point-in-time snapshot, OR use `from_date` and `to_date` to get a time-series trend.\n"
+    "Returns: metric_value, chg_day_abs/pct, chg_month_abs/pct, chg_yoy_abs/pct, chg_fytd_abs/pct.\n"
+    "When branch_code is omitted, returns data for all your accessible branches separately.\n"
+    "When branch_code is specified (e.g. '001'), returns data for that specific branch only.\n"
+    f"Available metrics: {', '.join(_METRIC_CATALOG.names)}.\n"
+    "CRITICAL: ONLY use this for these high-level aggregated KPIs."
+)
+TOTAL_BALANCE_DESCRIPTION = (
+    f"The user's BALANCE: the sum of everything inside the {_METRIC_CATALOG.balance.pattern} account heads ({_METRIC_CATALOG.balance.label}).\n"
+    'Use this when the user asks for "balance" or "total balance" without naming another metric or\n'
+    "account head. One call answers it: do not fetch other metrics for it.\n"
+    "Returns: total_balance over the branches you may see, plus the amount of each branch."
+)
 
 # Columns sent to the model. The Nepali date columns are left out: dates are converted with
 # get_date_info, and every extra column costs tokens on every row.
@@ -227,7 +247,11 @@ class DateInfoInput(BaseModel):
 # --- Tool Definitions ---
 
 
-@tool("get_metric_snapshot", args_schema=MetricSnapshotInput)
+@tool(
+    "get_metric_snapshot",
+    args_schema=MetricSnapshotInput,
+    description=METRIC_SNAPSHOT_DESCRIPTION,
+)
 def get_metric_snapshot(
     metric_name: str,
     branch_code: str | None = None,
@@ -237,14 +261,7 @@ def get_metric_snapshot(
     *,
     config: RunnableConfig = None,
 ) -> str:
-    """
-    Fetch pre-computed composite metric values. Use `date` for a point-in-time snapshot, OR use `from_date` and `to_date` to get a time-series trend.
-    Returns: metric_value, chg_day_abs/pct, chg_month_abs/pct, chg_yoy_abs/pct, chg_fytd_abs/pct.
-    When branch_code is omitted, returns data for all your accessible branches separately.
-    When branch_code is specified (e.g. '001'), returns data for that specific branch only.
-    Available metrics: Total Deposits, Total Loans, Total Income, Total Expenses, Cash & Bank, Total Investments, Total Borrowings, Share Capital, Reserves & Funds, Liquid Assets, Total Liabilities, Total Assets, Total Equity, Net Interest Income, Net Profit.
-    CRITICAL: ONLY use this for these high-level aggregated KPIs.
-    """
+    """Pre-computed metric values; the model sees ``METRIC_SNAPSHOT_DESCRIPTION``."""
     try:
         service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_metric_snapshot(
@@ -301,19 +318,14 @@ def get_balance_trend(
         return json.dumps({"error": f"Failed to fetch balance trend: {e!s}"})
 
 
-@tool("get_total_balance", args_schema=TotalBalanceInput)
+@tool("get_total_balance", args_schema=TotalBalanceInput, description=TOTAL_BALANCE_DESCRIPTION)
 def get_total_balance(
     branch_code: str | None = None,
     date: str | None = None,
     *,
     config: RunnableConfig = None,
 ) -> str:
-    """
-    The user's BALANCE: the sum of everything inside the 90.* account heads (Bank Balance).
-    Use this when the user asks for "balance" or "total balance" without naming another metric or
-    account head. One call answers it: do not fetch other metrics for it.
-    Returns: total_balance over the branches you may see, plus the amount of each branch.
-    """
+    """The user's balance (the balance group's sum); the model sees ``TOTAL_BALANCE_DESCRIPTION``."""
     try:
         service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_group_balance(

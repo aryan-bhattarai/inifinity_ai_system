@@ -197,8 +197,12 @@ BEGIN TRY
     -- ==========================================
     -- 6. Seed MAP_METRIC_ACCOUNT
     -- ==========================================
-    PRINT 'Seeding MAP_METRIC_ACCOUNT...';
-    DELETE FROM MAP_METRIC_ACCOUNT;
+    -- The metric formulas live in config/metrics.yaml. This seed only fills an EMPTY table (a
+    -- fresh database) and never overwrites formulas applied from that file. After the ETL, run:
+    --     python -m scripts.apply_metrics --apply --recompute
+    PRINT 'Seeding MAP_METRIC_ACCOUNT (only if empty)...';
+    IF NOT EXISTS (SELECT 1 FROM MAP_METRIC_ACCOUNT)
+    BEGIN
 
     INSERT INTO MAP_METRIC_ACCOUNT (metric_group_id, account_head_id, sign_multiplier)
     SELECT mg.metric_group_id, ah.account_head_id, 1
@@ -284,6 +288,7 @@ BEGIN TRY
     SELECT mg.metric_group_id, ah.account_head_id, -1
     FROM DIM_METRIC_GROUP mg CROSS JOIN DIM_ACCOUNT_HEAD ah
     WHERE mg.metric_name = 'Net Profit' AND ah.is_leaf = 1 AND ah.financial_category = 'EXPENSE';
+    END
 
     -- ==========================================
     -- 7. Load FACT_DAILY_BALANCE

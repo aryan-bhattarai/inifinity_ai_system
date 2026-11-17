@@ -19,6 +19,7 @@ streamlit
 python-dotenv
 pydantic
 pydantic-settings
+pyyaml
 
 # Database & Data Processing
 sqlalchemy

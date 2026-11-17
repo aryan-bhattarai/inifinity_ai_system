@@ -1,4 +1,6 @@
 -- Migration 2: Fix metric mappings
+-- HISTORICAL, already applied. Do not use it to change formulas: they now live in
+-- config/metrics.yaml and are applied with `python -m scripts.apply_metrics`.
 -- Issue 1: 100.x heads are categorized as EQUITY/Share Capital but are actually ASSET/Investments
 -- Issue 2: Total Investments metric is completely unmapped
 -- Issue 3: Share Capital metric incorrectly includes 100.x heads
