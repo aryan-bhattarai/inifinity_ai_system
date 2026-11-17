@@ -87,9 +87,10 @@ class Settings(BaseSettings):
     PRIMARY_LLM_API_KEY: str = ""
     PRIMARY_LLM_ENDPOINT: str | None = None
 
-    # Secondary LLM configuration
-    SECONDARY_LLM_PROVIDER: str = "gemini"
-    SECONDARY_LLM_MODEL: str = "gemini-1.5-pro"
+    # Secondary LLM configuration: the fallback when the primary fails or times out. Empty
+    # provider or model = no fallback (a warning is logged when a model service is created).
+    SECONDARY_LLM_PROVIDER: str = ""
+    SECONDARY_LLM_MODEL: str = ""
     SECONDARY_LLM_API_KEY: str = ""
     SECONDARY_LLM_ENDPOINT: str | None = None
 
@@ -169,6 +170,11 @@ class Settings(BaseSettings):
     # fail closed). True lets unscanned text through and is meant for local development only.
     LLM_GUARD_FAIL_OPEN: bool = False
 
+    # Longest chat message accepted (characters, after trimming); longer or empty ones get HTTP
+    # 422 before the Guard or the model sees them. The Guard models run out of GPU memory on very
+    # long texts, and real banking questions are short.
+    MAX_CHAT_MESSAGE_CHARS: int = 2000
+
     # Rate limiting, caching, and retries
     # Per-user limit on chat requests, "<count>/<second|minute|hour>"; enforced in Redis so it is
     # shared by every worker. RATE_LIMIT_ENABLED=false switches it off.
@@ -189,6 +195,8 @@ class Settings(BaseSettings):
 
     # LLM Latency & Failover Resilience
     PRIMARY_LLM_TIMEOUT: float = 15.0  # Timeout (seconds) for primary LLM calls
+    # The summary report writes the longest answer, so its primary calls get more time.
+    REPORT_LLM_TIMEOUT: float = 45.0
     SECONDARY_LLM_TIMEOUT: float = 30.0  # Timeout (seconds) for secondary fallback LLM calls
     LLM_MAX_RETRIES: int = 2  # Internal network retries per provider
     LLM_CIRCUIT_BREAKER_FAILURES: int = 3  # Consecutive failures before opening circuit

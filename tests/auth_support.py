@@ -10,6 +10,7 @@ Lets the auth tests run the real ``AuthService``, ``RefreshService``, ``TokenSer
 - ``token_settings``: ``TokenSettings`` for a test issuer/audience, with per-test overrides.
 - ``make_user``: a ``UserRecord`` with sensible defaults (client, branches, active flag, hash).
 - ``InMemoryUserDirectory``: ``UserDirectory`` over lists of clients and users.
+- ``InMemoryBranchCatalog``: ``BranchCatalog`` whose open branches are ``OPEN_BRANCHES``.
 - ``InMemoryThrottle``: ``LoginThrottle`` that locks after N failures, with no expiry.
 - ``default_directory``: two clients that both have a user named ``ram`` plus edge-case users.
 - ``build_auth_service``: wires the real services around the fakes.
@@ -31,6 +32,7 @@ Notes:
     - Test-only credentials; the key and password here must never be used outside tests.
 """
 
+from app.auth.branch_catalog import BranchCatalog
 from app.auth.directory import ClientRecord, UserDirectory, UserRecord
 from app.auth.login_service import AuthService
 from app.auth.password import ScryptPasswordHasher
@@ -46,6 +48,7 @@ PASSWORD_HASH = HASHER.hash(PASSWORD)
 REFRESH_TTL = 3600
 SESSION_MAX = 43200
 START_TIME = 1_800_000_000
+OPEN_BRANCHES = ("001", "014", "022", "501")
 
 
 class FakeRedis:
@@ -143,6 +146,16 @@ class InMemoryUserDirectory(UserDirectory):
         return None
 
 
+class InMemoryBranchCatalog(BranchCatalog):
+    """``BranchCatalog`` over a fixed set of open branch codes (the same for every client)."""
+
+    def __init__(self, open_branches: tuple[str, ...] = OPEN_BRANCHES) -> None:
+        self.open_branches = set(open_branches)
+
+    def is_open_branch(self, client_id: str, branch_code: str) -> bool:
+        return branch_code in self.open_branches
+
+
 class InMemoryThrottle(LoginThrottle):
     """``LoginThrottle`` that reports a lockout once a key reaches ``max_failures``."""
 
@@ -189,12 +202,15 @@ def build_auth_service(
     tokens: TokenService | None = None,
     redis: FakeRedis | None = None,
     clock: FakeClock | None = None,
+    branches: BranchCatalog | None = None,
 ) -> AuthService:
     """Build a real ``AuthService`` and ``RefreshService`` around the given or default fakes."""
     directory = directory or default_directory()
+    branches = branches or InMemoryBranchCatalog()
     tokens = tokens or TokenService(token_settings())
     sessions = RefreshService(
         directory=directory,
+        branches=branches,
         tokens=tokens,
         store=RedisRefreshTokenStore(redis or FakeRedis(), SESSION_MAX),
         token_ttl_seconds=REFRESH_TTL,
@@ -203,6 +219,7 @@ def build_auth_service(
     )
     return AuthService(
         directory=directory,
+        branches=branches,
         hasher=HASHER,
         tokens=tokens,
         throttle=throttle or InMemoryThrottle(),

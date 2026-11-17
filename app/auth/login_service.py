@@ -6,11 +6,12 @@ the client and user are looked up in the control database, the password hash is 
 verified (against a decoy hash when the client or user does not exist, so timing does not reveal
 which part was wrong) and the client and account must be active. All failures raise the single
 ``InvalidCredentialsError`` and are counted by the throttle; success resets the counter. The
-branch scope is then resolved (a requested branch can only narrow rights), a refresh session is
-started and an access token is issued. ``refresh`` and ``logout`` delegate to ``RefreshService``.
+branch scope is then resolved (a requested branch can only narrow rights and must be an open
+branch), a refresh session is started and an access token bound to that session is issued. ``refresh`` and ``logout`` delegate to ``RefreshService``.
 Only the client and username are logged on a failure; the password never is.
 
 Depends on:
+    - ``app.auth.branch_catalog``: ``BranchCatalog`` (is a requested branch open).
     - ``app.auth.directory``: user directory interface and records.
     - ``app.auth.errors``: ``InvalidCredentialsError``, ``TooManyAttemptsError``.
     - ``app.auth.models``: ``Principal``.
@@ -34,11 +35,13 @@ Notes:
 import re
 from dataclasses import dataclass
 
+from app.auth.branch_catalog import BranchCatalog
 from app.auth.directory import UserDirectory, UserRecord
 from app.auth.errors import InvalidCredentialsError, TooManyAttemptsError
 from app.auth.models import Principal
 from app.auth.password import PasswordHasher
 from app.auth.refresh_service import IssuedRefreshToken, RefreshService
+from app.auth.refresh_store import new_session_id
 from app.auth.scope import build_principal
 from app.auth.throttle import LoginThrottle
 from app.auth.token_service import IssuedToken, TokenService
@@ -68,6 +71,7 @@ class AuthService:
     def __init__(
         self,
         directory: UserDirectory,
+        branches: BranchCatalog,
         hasher: PasswordHasher,
         tokens: TokenService,
         throttle: LoginThrottle,
@@ -75,6 +79,7 @@ class AuthService:
         logger: Logger | None = None,
     ) -> None:
         self._directory = directory
+        self._branches = branches
         self._hasher = hasher
         self._tokens = tokens
         self._throttle = throttle
@@ -119,8 +124,9 @@ class AuthService:
             raise InvalidCredentialsError()
         self._throttle.reset(attempt_key)
 
-        principal = build_principal(user, branch_id)
-        refresh = self._sessions.start(user, branch_id)
+        session_id = new_session_id()
+        principal = build_principal(user, branch_id, self._branches, session_id)
+        refresh = self._sessions.start(user, branch_id, session_id)
         self._logger.info(
             "Login succeeded",
             metadata={

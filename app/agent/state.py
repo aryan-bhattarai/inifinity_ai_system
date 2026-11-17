@@ -8,7 +8,8 @@ keys are overwritten by the last writer.
 Key groups: conversation (``messages``, ``user_input``), classification (``intent``,
 ``category``, ``subcategory``, ``route``, ``required_metrics``, ``time_dimension``,
 ``is_answerable``, ``suggested_chart``, ``chart_base64``), execution budget
-(``tool_retries``, ``total_tool_calls``), output (``query_tag``, ``final_output``,
+(``tool_retries``, ``total_tool_calls``), grounding (``answer_grounded``,
+``unverified_figures``), output (``query_tag``, ``final_output``,
 ``security_violation``) and tenancy (``user_context`` with user id, name and allowed
 branches, used by tools for branch access control).
 
@@ -50,6 +51,8 @@ class AgentState(TypedDict):
 
     tool_retries: int
     total_tool_calls: int
+    answer_grounded: bool  # data was fetched for this question (grounding_check_node)
+    unverified_figures: list[str]  # answer figures not found in this turn's data (review only)
     query_tag: dict[str, Any]
     final_output: str
     security_violation: str

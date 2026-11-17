@@ -1,7 +1,7 @@
 """Login sessions: start, renew (rotate) and end, built on the refresh-token store.
 
-Layer: auth. ``RefreshService.start`` creates a session family at login and issues the first
-refresh token. ``renew`` exchanges a valid refresh token for a new access token and a new
+Layer: auth. ``RefreshService.start`` creates a session family at login (its id is the login
+session id the access tokens carry) and issues the first refresh token. ``renew`` exchanges a valid refresh token for a new access token and a new
 refresh token. Order of checks: the token must be live in the store (an unknown or reused token
 is passed to ``consume`` so reuse revokes the family, then rejected); the absolute session limit
 must not have passed; the user is re-read from the control database and the branch rules are
@@ -11,6 +11,7 @@ does not burn the token. The new refresh token's lifetime is the inactivity limi
 the time left in the session. ``end`` is logout and ignores unknown tokens.
 
 Depends on:
+    - ``app.auth.branch_catalog``: ``BranchCatalog``, the requested branch must still be open.
     - ``app.auth.directory``: ``UserDirectory`` and ``UserRecord`` for the per-renewal re-read.
     - ``app.auth.errors``: branch errors and ``InvalidRefreshTokenError``.
     - ``app.auth.models``: ``Principal``.
@@ -31,10 +32,10 @@ Notes:
 """
 
 import time
-import uuid
 from collections.abc import Callable
 from dataclasses import dataclass
 
+from app.auth.branch_catalog import BranchCatalog
 from app.auth.directory import UserDirectory, UserRecord
 from app.auth.errors import (
     BranchNotPermittedError,
@@ -84,6 +85,7 @@ class RefreshService:
     def __init__(
         self,
         directory: UserDirectory,
+        branches: BranchCatalog,
         tokens: TokenService,
         store: RefreshTokenStore,
         token_ttl_seconds: int,
@@ -92,6 +94,7 @@ class RefreshService:
         logger: Logger | None = None,
     ) -> None:
         self._directory = directory
+        self._branches = branches
         self._tokens = tokens
         self._store = store
         self._token_ttl_seconds = token_ttl_seconds
@@ -99,11 +102,13 @@ class RefreshService:
         self._clock = clock
         self._logger = logger or ConsoleLogger("REFRESH_SERVICE")
 
-    def start(self, user: UserRecord, requested_branch: str | None) -> IssuedRefreshToken:
-        """Begins a new session for a user who has just logged in."""
+    def start(
+        self, user: UserRecord, requested_branch: str | None, session_id: str
+    ) -> IssuedRefreshToken:
+        """Begins the session ``session_id`` for a user who has just logged in."""
         now = int(self._clock())
         session = RefreshSession(
-            family_id=uuid.uuid4().hex,
+            family_id=session_id,
             client_id=user.client_id,
             username=user.username,
             requested_branch=requested_branch,
@@ -150,7 +155,9 @@ class RefreshService:
         if not (client and client.is_active and user and user.is_active):
             raise InvalidRefreshTokenError()
         try:
-            return build_principal(user, session.requested_branch)
+            return build_principal(
+                user, session.requested_branch, self._branches, session.family_id
+            )
         except (BranchNotPermittedError, TooManyBranchesError) as exc:
             raise InvalidRefreshTokenError() from exc
 

@@ -7,21 +7,24 @@ None and never falls back to the data engine's identity (least privilege).
 (every lookup fails, login returns 503) when no control database is configured.
 ``get_token_service`` validates the JWT settings once and caches the service.
 ``validate_session_settings`` requires positive refresh lifetimes and a session limit that is
-not shorter than one refresh token. ``get_auth_service`` wires directory, scrypt hasher,
-token service, Redis throttle and refresh service into one cached ``AuthService``.
+not shorter than one refresh token. ``get_branch_catalog`` reads open branches from the data
+database; ``get_session_store`` is the Redis refresh-token store, also used per request to see
+whether a login session was revoked. ``get_auth_service`` wires directory, branch catalog,
+scrypt hasher, token service, Redis throttle and refresh service into one cached ``AuthService``.
 
 Depends on:
     - ``app.auth.*``: all auth components that are wired together here.
     - ``app.config``: ``Settings`` and ``get_settings``.
     - ``app.logger.console``: warning when the control database is not configured.
     - ``app.memory.redis_client``: shared Redis client for sessions and throttle.
-    - ``app.services.database_service``: ``build_connection_url`` for the control engine.
+    - ``app.services.database_service``: ``build_connection_url`` for the control engine and
+      ``DatabaseService`` for the data engine of the branch catalog.
     - ``sqlalchemy``: engine creation.
 
 Used by:
     - ``app.api.main``: ``get_token_service`` at import (fail fast on unsafe JWT settings),
       ``get_auth_service`` as a route dependency.
-    - ``app.api.auth``: ``get_token_service`` as a dependency.
+    - ``app.api.auth``: ``get_token_service`` and ``get_session_store`` as dependencies.
     - ``tests.test_auth_api``: overrides or clears the cached services.
 
 Notes:
@@ -35,19 +38,20 @@ from functools import lru_cache
 from sqlalchemy import create_engine
 from sqlalchemy.engine import Engine
 
+from app.auth.branch_catalog import BranchCatalog, SqlServerBranchCatalog
 from app.auth.directory import UserDirectory
 from app.auth.errors import AuthConfigurationError
 from app.auth.login_service import AuthService
 from app.auth.password import ScryptPasswordHasher
 from app.auth.refresh_service import RefreshService
-from app.auth.refresh_store import RedisRefreshTokenStore
+from app.auth.refresh_store import RedisRefreshTokenStore, RefreshTokenStore
 from app.auth.sqlserver_directory import SqlServerUserDirectory, UnconfiguredUserDirectory
 from app.auth.throttle import RedisLoginThrottle
 from app.auth.token_service import TokenService, build_token_settings
 from app.config import Settings, get_settings
 from app.logger.console import ConsoleLogger
 from app.memory.redis_client import get_redis_client
-from app.services.database_service import build_connection_url
+from app.services.database_service import DatabaseService, build_connection_url
 
 logger = ConsoleLogger(name="Auth_Factory")
 
@@ -106,21 +110,36 @@ def get_user_directory() -> UserDirectory:
 
 
 @lru_cache
+def get_branch_catalog() -> BranchCatalog:
+    """The process-wide branch catalog, on the (read-only) data database engine."""
+    return SqlServerBranchCatalog(DatabaseService().engine)
+
+
+@lru_cache
+def get_session_store() -> RefreshTokenStore:
+    """The process-wide refresh-token store; also answers whether a login session was revoked."""
+    return RedisRefreshTokenStore(get_redis_client(), get_settings().REFRESH_SESSION_MAX_SECONDS)
+
+
+@lru_cache
 def get_auth_service() -> AuthService:
     """The process-wide ``AuthService`` wired from settings. Validates the session lifetimes first."""
     settings = get_settings()
     validate_session_settings(settings)
     directory = get_user_directory()
+    branches = get_branch_catalog()
     tokens = get_token_service()
     sessions = RefreshService(
         directory=directory,
+        branches=branches,
         tokens=tokens,
-        store=RedisRefreshTokenStore(get_redis_client(), settings.REFRESH_SESSION_MAX_SECONDS),
+        store=get_session_store(),
         token_ttl_seconds=settings.REFRESH_TOKEN_TTL_SECONDS,
         session_max_seconds=settings.REFRESH_SESSION_MAX_SECONDS,
     )
     return AuthService(
         directory=directory,
+        branches=branches,
         hasher=ScryptPasswordHasher(),
         tokens=tokens,
         throttle=RedisLoginThrottle.from_settings(settings),

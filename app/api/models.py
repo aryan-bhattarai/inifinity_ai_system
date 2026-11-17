@@ -2,12 +2,14 @@
 
 Layer: API. Request models bound input size and shape before any service sees it: client id
 and branch id are restricted by regex, and username, password and refresh token have maximum
-lengths. Secrets (``password``, ``refresh_token``) are ``SecretStr`` so they do not appear in
+lengths, and a chat message is trimmed and bounded by ``MAX_CHAT_MESSAGE_CHARS``. Secrets
+(``password``, ``refresh_token``) are ``SecretStr`` so they do not appear in
 reprs or logs. ``TokenResponse`` carries the access token, the single-use refresh token and
 the caller's scope. The conversation response models are built from the view objects returned
 by ``ConversationHistoryService`` so the API never exposes storage rows directly.
 
 Depends on:
+    - ``app.config``: ``MAX_CHAT_MESSAGE_CHARS``.
     - ``app.models.conversation_history``: ``ConversationPage`` and ``ConversationTurnView``
       converted by ``from_page`` and ``from_turns``.
     - ``pydantic``: validation and ``SecretStr``.
@@ -20,8 +22,9 @@ from datetime import datetime
 from typing import List
 from uuid import UUID
 
-from pydantic import BaseModel, Field, SecretStr
+from pydantic import BaseModel, Field, SecretStr, field_validator
 
+from app.config import get_settings
 from app.models.conversation_history import ConversationPage, ConversationTurnView
 
 CLIENT_ID_PATTERN = r"^[A-Za-z0-9._-]+$"
@@ -70,10 +73,26 @@ class TokenResponse(BaseModel):
 
 
 class ChatRequest(BaseModel):
-    """Chat message plus an optional conversation id; the client and user never come from here."""
+    """Chat message plus an optional conversation id; the client and user never come from here.
+
+    The message is trimmed and must be non-empty and at most ``MAX_CHAT_MESSAGE_CHARS`` long, so
+    nothing empty or oversized ever reaches the Guard or the model.
+    """
 
     message: str
     conversation_id: UUID | None = None  # omit to start a new conversation
+
+    @field_validator("message")
+    @classmethod
+    def _bounded_message(cls, message: str) -> str:
+        """Trimmed message; empty or longer than the configured limit is refused (HTTP 422)."""
+        message = message.strip()
+        if not message:
+            raise ValueError("The message is empty.")
+        limit = get_settings().MAX_CHAT_MESSAGE_CHARS
+        if len(message) > limit:
+            raise ValueError(f"The message is longer than {limit} characters.")
+        return message
 
 
 class QuickQuestionRequest(BaseModel):

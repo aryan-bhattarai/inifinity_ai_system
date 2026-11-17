@@ -324,7 +324,7 @@ class ExecutorToolSetTests(unittest.TestCase):
     def bound_tools(self, node: str) -> set[str]:
         module = importlib.import_module(f"app.agent.nodes.{node}")
         prepare = next(getattr(module, n) for n in dir(module) if n.startswith("_prepare_"))
-        with patch.object(module, "LLMService") as llm:
+        with patch("app.agent.executor_call.LLMService") as llm:
             prepare({"messages": [], "user_context": None})
         return {t.name for t in llm.return_value.bind_tools.call_args.args[0]}
 

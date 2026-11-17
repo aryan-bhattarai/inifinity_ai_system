@@ -6,10 +6,10 @@ HS* keys need at least 32 characters, RS*/ES* need ``JWT_VERIFYING_KEY``, and th
 be positive. A missing signing key is allowed only in development, where a random per-process
 key is generated (tokens then die on restart and do not work across workers). ``TokenService``
 issues tokens with claims ``iss``, ``aud``, ``sub`` (user id), ``tid`` (client id), ``name``,
-``scope``, ``brs`` (branches), ``iat``, ``exp`` and ``jti``. ``verify`` needs no
-database call: the algorithm is pinned to the configured one (the token header cannot choose),
-and signature, expiry, issuer, audience and the required claims are enforced. Claims are then
-checked again: ``tid`` and ``sub`` must be non-empty strings, each branch must match the branch
+``scope``, ``brs`` (branches), ``sid`` (login session), ``iat``, ``exp`` and ``jti``. ``verify``
+needs no database call: the algorithm is pinned to the configured one (the token header cannot
+choose), and signature, expiry, issuer, audience and the required claims are enforced. Claims are
+then checked again: ``tid``, ``sub`` and ``sid`` must be non-empty strings, each branch must match the branch
 pattern, and the scope must agree with the branch list (``BRANCHES`` needs branches, ``ALL``
 needs none). Any failure raises ``InvalidTokenError`` with no detail about the cause.
 
@@ -28,8 +28,9 @@ Used by:
 
 Notes:
     - ``name`` is informational; nothing in the data path trusts them.
-    - A token stays valid until it expires even if the user is deactivated; rights are
-      re-checked at the next refresh.
+    - Whether the session behind ``sid`` was logged out or revoked is checked per request by
+      ``app.api.auth`` (Redis), not here. Deactivation and rights changes take effect at the
+      next refresh.
 """
 
 import re
@@ -52,7 +53,7 @@ ASYMMETRIC_ALGORITHMS = frozenset({"RS256", "RS384", "RS512", "ES256", "ES384", 
 MIN_SYMMETRIC_KEY_CHARS = 32
 EPHEMERAL_KEY_BYTES = 48
 DEVELOPMENT_ENV = "development"
-REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud", "sub", "tid")
+REQUIRED_CLAIMS = ("exp", "iat", "iss", "aud", "sub", "tid", "sid")
 _BRANCH_PATTERN = re.compile(r"^[A-Za-z0-9]{1,10}$")
 
 
@@ -125,7 +126,9 @@ class TokenService:
         self._config = config
 
     def issue(self, principal: Principal) -> IssuedToken:
-        """Signs an access token carrying the principal's client, user, scope and branches."""
+        """Signs an access token carrying the principal's client, user, scope, branches and session."""
+        if not principal.session_id:
+            raise ValueError("An access token must belong to a login session")
         now = datetime.now(timezone.utc)
         claims = {
             "iss": self._config.issuer,
@@ -135,6 +138,7 @@ class TokenService:
             "name": principal.full_name,
             "scope": principal.scope.value,
             "brs": list(principal.branches),
+            "sid": principal.session_id,
             "iat": now,
             "exp": now + timedelta(seconds=self._config.ttl_seconds),
             "jti": uuid.uuid4().hex,
@@ -164,14 +168,11 @@ class TokenService:
         try:
             scope = AccessScope(claims["scope"])
             branches = tuple(claims.get("brs", ()))
-            client_id, user_id = claims["tid"], claims["sub"]
+            client_id, user_id, session_id = claims["tid"], claims["sub"], claims["sid"]
         except (KeyError, ValueError, TypeError) as exc:
             raise InvalidTokenError("Token claims are malformed") from exc
         valid = (
-            isinstance(client_id, str)
-            and client_id
-            and isinstance(user_id, str)
-            and user_id
+            all(isinstance(value, str) and value for value in (client_id, user_id, session_id))
             and all(isinstance(b, str) and _BRANCH_PATTERN.match(b) for b in branches)
             and (scope is AccessScope.BRANCHES) == bool(branches)
         )
@@ -183,4 +184,5 @@ class TokenService:
             full_name=str(claims.get("name", "")),
             scope=scope,
             branches=branches,
+            session_id=session_id,
         )

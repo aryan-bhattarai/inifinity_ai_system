@@ -1,15 +1,18 @@
 """FastAPI dependency that turns a bearer access token into a ``UserContext``.
 
 Layer: API / authentication. ``get_current_user`` reads the ``Authorization: Bearer`` header,
-verifies the token with ``TokenService`` (signature, expiry, issuer, audience; no database or
-Redis call) and returns the caller's ``UserContext``. A missing or invalid token gives 401 with
-a generic message that does not say why. The client always comes from the signed token. An
+verifies the token with ``TokenService`` (signature, expiry, issuer, audience; no database
+call), checks in the session store (one Redis lookup) that the token's login session was not
+logged out or revoked, and returns the caller's ``UserContext``. A missing, invalid or revoked
+token gives 401 with a generic message that does not say why; an unreachable session store
+gives 503 (fail closed). The client always comes from the signed token. An
 optional ``X-Client-Id`` header is only a consistency check: if it differs from the token's
 client the request is rejected with 403 and the mismatch is logged; it never selects a client.
 
 Depends on:
-    - ``app.auth.errors``: ``InvalidTokenError`` raised on any rejected token.
-    - ``app.auth.factory``: ``get_token_service``, the cached token service.
+    - ``app.auth.errors``: ``InvalidTokenError`` and ``SessionStoreUnavailableError``.
+    - ``app.auth.factory``: ``get_token_service`` and ``get_session_store``.
+    - ``app.auth.refresh_store``: ``RefreshTokenStore`` type (``is_revoked``).
     - ``app.auth.token_service``: ``TokenService`` type used for verification.
     - ``app.logger.console``: ``ConsoleLogger`` for the client-mismatch warning.
     - ``app.services.user_service``: ``UserContext`` returned to the route handlers.
@@ -27,8 +30,9 @@ Notes:
 from fastapi import Depends, Header, HTTPException, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.auth.errors import InvalidTokenError
-from app.auth.factory import get_token_service
+from app.auth.errors import InvalidTokenError, SessionStoreUnavailableError
+from app.auth.factory import get_session_store, get_token_service
+from app.auth.refresh_store import RefreshTokenStore
 from app.auth.token_service import TokenService
 from app.logger.console import ConsoleLogger
 from app.services.user_service import UserContext
@@ -50,8 +54,9 @@ def get_current_user(
     credentials: HTTPAuthorizationCredentials | None = Depends(bearer_scheme),
     claimed_client_id: str | None = Header(default=None, alias=CLIENT_ID_HEADER),
     tokens: TokenService = Depends(get_token_service),
+    sessions: RefreshTokenStore = Depends(get_session_store),
 ) -> UserContext:
-    """Verifies the bearer token and returns who is calling. No database access.
+    """Verifies the bearer token and its login session, and returns who is calling.
 
     The client comes from the signed token only. If the request also names a client
     (header), it must match the token; it is never used to pick one.
@@ -61,6 +66,15 @@ def get_current_user(
     try:
         principal = tokens.verify(credentials.credentials)
     except InvalidTokenError:
+        raise _unauthorized("Could not validate credentials")
+    try:
+        session_revoked = sessions.is_revoked(principal.session_id)
+    except SessionStoreUnavailableError:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Authentication service unavailable",
+        )
+    if session_revoked:
         raise _unauthorized("Could not validate credentials")
 
     if claimed_client_id is not None and claimed_client_id.lower() != principal.client_id.lower():

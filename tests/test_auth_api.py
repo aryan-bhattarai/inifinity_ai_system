@@ -2,11 +2,13 @@
 
 Covers: ``POST /api/auth/login`` (token with client and scope claims, head-office versus branch
 scope, identical answers for wrong password and unknown user, required password, legacy
-``user_id``-only login rejected with 422, branch outside rights 403, lockout 429 with
-``Retry-After``, directory outage 503); protected-route access (missing, forged, expired tokens
-are 401; a token cannot name another client through ``X-Client-Id``; the user context comes only
-from the token); ``POST /api/auth/refresh`` (rotation, replay ends the session, access token is not
-a refresh token, malformed input 422, session store outage 503); and ``POST /api/auth/logout``.
+``user_id``-only login rejected with 422, branch outside rights or not existing 403, lockout 429
+with ``Retry-After``, directory outage 503); protected-route access (missing, forged, expired
+tokens are 401; a token cannot name another client through ``X-Client-Id``; the user context comes
+only from the token; session store outage 503); ``POST /api/auth/refresh`` (rotation, replay ends
+the session and its access tokens, access token is not a refresh token, malformed input 422,
+session store outage 503); and ``POST /api/auth/logout`` (ends the access token too, other
+sessions survive).
 
 Production modules under test: ``app.api.main`` (routes), ``app.api.auth`` (``get_current_user``),
 ``app.auth.factory`` (dependency providers, overridden here), ``app.auth.token_service`` and
@@ -33,7 +35,7 @@ import jwt
 from fastapi.testclient import TestClient
 
 from app.auth.errors import DirectoryUnavailableError, SessionStoreUnavailableError
-from app.auth.factory import get_auth_service, get_token_service
+from app.auth.factory import get_auth_service, get_session_store, get_token_service
 from app.auth.token_service import TokenService
 from tests.auth_support import (
     PASSWORD,
@@ -64,6 +66,7 @@ class AuthApiTests(unittest.TestCase):
         app = self.main.app
         app.dependency_overrides[get_auth_service] = lambda: self.service
         app.dependency_overrides[get_token_service] = lambda: self.tokens
+        app.dependency_overrides[get_session_store] = lambda: self.service._sessions._store
         self.addCleanup(app.dependency_overrides.clear)
         self.client = TestClient(app)
 
@@ -119,6 +122,10 @@ class AuthApiTests(unittest.TestCase):
 
     def test_branch_outside_rights_is_forbidden(self) -> None:
         self.assertEqual(self.login(branch_id="031").status_code, 403)
+
+    def test_all_branch_user_cannot_narrow_to_a_branch_that_does_not_exist(self) -> None:
+        self.assertEqual(self.login(username="sita", branch_id="999").status_code, 403)
+        self.assertEqual(self.login(username="sita", branch_id="014").status_code, 200)
 
     def test_lockout_returns_429_with_retry_after(self) -> None:
         for _ in range(3):
@@ -235,6 +242,33 @@ class AuthApiTests(unittest.TestCase):
             self.client.post(LOGOUT, json={"refresh_token": refresh_token}).status_code, 204
         )
         self.assertEqual(self.refresh(refresh_token).status_code, 401)
+
+    def test_logout_ends_the_access_token_too(self) -> None:
+        body = self.login().json()
+        headers = {"Authorization": f"Bearer {body['access_token']}"}
+        self.client.post(LOGOUT, json={"refresh_token": body["refresh_token"]})
+        self.assertEqual(self.client.get(PROTECTED, headers=headers).status_code, 401)
+
+    def test_refresh_token_replay_ends_the_access_tokens_of_the_session(self) -> None:
+        first = self.login().json()
+        renewed = self.refresh(first["refresh_token"]).json()
+        self.refresh(first["refresh_token"])  # replay: theft detected, session revoked
+        for access in (first["access_token"], renewed["access_token"]):
+            headers = {"Authorization": f"Bearer {access}"}
+            self.assertEqual(self.client.get(PROTECTED, headers=headers).status_code, 401)
+
+    def test_another_session_of_the_same_user_survives_a_logout(self) -> None:
+        kept = self.login().json()
+        ended = self.login().json()
+        self.client.post(LOGOUT, json={"refresh_token": ended["refresh_token"]})
+        headers = {"Authorization": f"Bearer {kept['access_token']}"}
+        self.assertEqual(self.client.get(PROTECTED, headers=headers).status_code, 200)
+
+    def test_session_store_outage_on_a_protected_route_is_503(self) -> None:
+        headers = self.bearer(self.login())
+        store = self.service._sessions._store
+        with patch.object(store, "is_revoked", side_effect=SessionStoreUnavailableError("down")):
+            self.assertEqual(self.client.get(PROTECTED, headers=headers).status_code, 503)
 
     def test_logout_with_an_unknown_token_still_answers_204(self) -> None:
         response = self.client.post(LOGOUT, json={"refresh_token": "never-issued-" + "x" * 40})

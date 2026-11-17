@@ -23,10 +23,11 @@ Notes:
 import asyncio
 import time
 import unittest
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
 
+from app.config import get_settings
 from app.llm.service import LLMService
 
 
@@ -305,6 +306,35 @@ class TestLLMService(unittest.TestCase):
         self.assertEqual(len(normalized["callbacks"]), 2)
         self.assertIn(existing_handler, normalized["callbacks"])
         self.assertIn(mock_handler, normalized["callbacks"])
+
+
+class SecondaryConfigurationTests(unittest.TestCase):
+    """The fallback model is built from settings only when one is configured."""
+
+    def service(self, **settings_update) -> tuple[LLMService, MagicMock, MagicMock]:
+        settings = get_settings().model_copy(update=settings_update)
+        logger = MagicMock()
+        with (
+            patch("app.llm.service.get_settings", return_value=settings),
+            patch("app.llm.service.LLMFactory.create_client") as create,
+        ):
+            service = LLMService(primary_client=FakeSyncAsyncClient("primary"), logger=logger)
+        return service, create, logger
+
+    def test_no_configured_fallback_is_warned_about_and_never_built(self) -> None:
+        service, create, logger = self.service(SECONDARY_LLM_PROVIDER="", SECONDARY_LLM_MODEL="")
+
+        self.assertIsNone(service.secondary_client)
+        create.assert_not_called()
+        logger.warning.assert_called_once()
+
+    def test_a_configured_fallback_is_built_with_its_own_model(self) -> None:
+        service, create, _ = self.service(
+            SECONDARY_LLM_PROVIDER="openrouter", SECONDARY_LLM_MODEL="other/model"
+        )
+
+        self.assertIs(create.return_value, service.secondary_client)
+        self.assertEqual("other/model", create.call_args.kwargs["model_name"])
 
 
 if __name__ == "__main__":

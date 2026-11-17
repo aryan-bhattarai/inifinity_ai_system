@@ -1,9 +1,10 @@
 """Tests for the password hasher, access-token signing/verification and token settings.
 
 Covers: scrypt hashing round trip, per-hash salts, malformed hashes never verify
-(``PasswordHasherTests``); JWT issue/verify keeps client and scope, ALL scope has no branch list,
-and tampered, foreign-key, expired, wrong audience or issuer, unsigned, wrong-algorithm, no-client,
-scope/branch-inconsistent and garbage tokens are rejected (``TokenServiceTests``); settings
+(``PasswordHasherTests``); JWT issue/verify keeps client, scope and session, ALL scope has no
+branch list, and tampered, foreign-key, expired, wrong audience or issuer, unsigned,
+wrong-algorithm, no-client, no-session, scope/branch-inconsistent and garbage tokens are rejected
+(``TokenServiceTests``); settings
 validation: production without a key refuses to start, development gets a random key, short shared
 secrets and unsupported or asymmetric-without-public-key algorithms are refused
 (``TokenSettingsTests``).
@@ -33,8 +34,8 @@ from app.auth.token_service import TokenService, build_token_settings
 from app.config import Settings
 from tests.auth_support import TEST_KEY, token_settings
 
-PRINCIPAL = Principal("bank-a", "A-0093", "Ram", AccessScope.BRANCHES, ("014", "022"))
-HEAD = Principal("bank-a", "sita", "Sita", AccessScope.ALL, ())
+PRINCIPAL = Principal("bank-a", "A-0093", "Ram", AccessScope.BRANCHES, ("014", "022"), "s-1")
+HEAD = Principal("bank-a", "sita", "Sita", AccessScope.ALL, (), "s-2")
 
 
 def settings(**overrides) -> Settings:
@@ -167,6 +168,7 @@ class TokenServiceTests(unittest.TestCase):
                     "tid": "bank-a",
                     "scope": scope,
                     "brs": brs,
+                    "sid": "s-1",
                     "iat": now,
                     "exp": now + timedelta(minutes=5),
                 },
@@ -175,6 +177,28 @@ class TokenServiceTests(unittest.TestCase):
             )
             with self.assertRaises(InvalidTokenError, msg=scope):
                 self.service.verify(token)
+
+    def test_token_without_a_login_session_is_rejected(self) -> None:
+        now = datetime.now(timezone.utc)
+        for sid in (None, ""):
+            claims = {
+                "iss": "infinity-api",
+                "aud": "infinity-chat",
+                "sub": "u",
+                "tid": "bank-a",
+                "scope": "ALL",
+                "brs": [],
+                "iat": now,
+                "exp": now + timedelta(minutes=5),
+            }
+            if sid is not None:
+                claims["sid"] = sid
+            with self.assertRaises(InvalidTokenError, msg=repr(sid)):
+                self.service.verify(jwt.encode(claims, TEST_KEY, algorithm="HS256"))
+
+    def test_a_principal_without_a_session_gets_no_token(self) -> None:
+        with self.assertRaises(ValueError):
+            self.service.issue(Principal("bank-a", "u", "U", AccessScope.ALL))
 
     def test_garbage_is_rejected(self) -> None:
         for bad in ("", "abc", "a.b.c"):

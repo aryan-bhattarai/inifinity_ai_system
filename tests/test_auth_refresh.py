@@ -49,6 +49,7 @@ from tests.auth_support import (
     SESSION_MAX,
     FakeClock,
     FakeRedis,
+    InMemoryBranchCatalog,
     build_auth_service,
     default_directory,
     make_user,
@@ -163,6 +164,21 @@ class RefreshFlowTests(unittest.TestCase):
         self.assertEqual(
             (renewed.principal.scope, renewed.principal.branches), (AccessScope.BRANCHES, ("014",))
         )
+
+    def test_a_closed_branch_ends_the_narrowed_session_at_renewal(self) -> None:
+        branches = InMemoryBranchCatalog()
+        service = build_auth_service(self.directory, redis=self.redis, branches=branches)
+        token = service.login("bank-a", "sita", PASSWORD, "014").refresh.token
+        branches.open_branches.discard("014")
+        with self.assertRaises(InvalidRefreshTokenError):
+            service.refresh(token)
+
+    def test_renewed_access_tokens_stay_in_the_login_session(self) -> None:
+        first = self.login()
+        renewed = self.service.refresh(first.refresh.token)
+        self.assertTrue(first.principal.session_id)
+        self.assertEqual(renewed.principal.session_id, first.principal.session_id)
+        self.assertNotEqual(self.login().principal.session_id, first.principal.session_id)
 
     def test_head_office_scope_is_kept_across_renewals(self) -> None:
         renewed = self.service.refresh(self.login("sita").refresh.token)

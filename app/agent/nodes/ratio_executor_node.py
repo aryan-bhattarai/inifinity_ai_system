@@ -1,28 +1,26 @@
 """Ratio executor node for the ``ratio_executor`` route (sync and async variants).
 
-Agent graph node (LLM step). Builds the system prompt from ``get_ratio_prompt`` plus the caller's
-branch context, binds the tools (ratio snapshot, date info, account info, chart),
-and asks the primary LLM (via ``LLMService``, which handles provider fallback) for the next
-message. The reply may contain tool calls; this node never executes them. The ``_prepare_*``
-helper is shared by the sync and async entry points.
+Agent graph node (LLM step). Calls the model through ``app.agent.executor_call`` with
+``get_ratio_prompt`` and ``RATIO_TOOLS`` (ratio series, ratios, date info, ratio snapshot,
+chart). That helper adds the branch scope and any Nepali dates to the prompt and requires a tool
+call until data was fetched for the question. The reply may contain tool calls; this node never
+executes them. The ``_prepare_*`` helper is shared by the sync and async entry points.
 
 State keys:
-    - Reads: ``messages`` (pruned to the last 2 human turns), ``user_context`` (branch scope
-      appended to the system prompt).
+    - Reads: ``messages``, ``user_context``, ``user_input`` (via ``executor_call``).
     - Writes: ``messages`` (appends the single AI reply; the reducer is ``operator.add``).
 
 Data flow: entered from ``intent_classifier_node`` (route ``ratio_executor``), from
 ``date_resolver_node`` and from ``result_validator_node`` after tool results.
 Its output goes to ``tool_execution_node`` when the reply has tool calls, otherwise to
-``response_tagger_node``.
+``grounding_check_node``.
 
 Depends on:
+    - ``app.agent.executor_call``: prompt assembly, tool binding, grounding and the call.
     - ``app.agent.state``: ``AgentState`` typing of the graph state.
-    - ``app.agent.utils``: ``prune_messages`` and ``format_branch_context``.
-    - ``app.llm.service``: ``LLMService`` provider-agnostic invoke/ainvoke with fallback.
     - ``app.prompts.ratio_prompt``: system prompt text.
     - ``app.tools``: tool callables bound to the model (schemas only; run elsewhere).
-    - ``langchain_core``: message and ``RunnableConfig`` types.
+    - ``langchain_core``: ``RunnableConfig``.
 
 Used by:
     - ``app.agent.graph``: registers the sync and async functions in one ``RunnableLambda``.
@@ -34,13 +32,15 @@ Notes:
 
 from typing import Any
 
-from langchain_core.messages import SystemMessage
 from langchain_core.runnables import RunnableConfig
 
+from app.agent.executor_call import (
+    ExecutorCall,
+    arun_executor,
+    prepare_executor_call,
+    run_executor,
+)
 from app.agent.state import AgentState
-from app.agent.utils import format_branch_context, prune_messages
-from app.llm.service import LLMService
-from app.logger.console import ConsoleLogger
 from app.prompts.ratio_prompt import get_ratio_prompt
 from app.tools.analytics_tools import generate_analytical_chart
 from app.tools.copomis_tools import (
@@ -52,39 +52,27 @@ from app.tools.summary_tools import (
     get_ratios,
 )
 
-logger = ConsoleLogger(name="LangGraph_nodes")
+RATIO_TOOLS = (
+    get_ratio_series,
+    get_ratios,
+    get_date_info,
+    get_ratio_snapshot,
+    generate_analytical_chart,
+)
 
 
-def _prepare_ratio_call(state: AgentState):
-    """Build the bound ``LLMService`` and the message list (system prompt + pruned history)."""
-    messages = prune_messages(state.get("messages", []), num_turns=2)
-    sys_prompt = SystemMessage(
-        content=get_ratio_prompt() + format_branch_context(state.get("user_context"))
-    )
-    llm_service = LLMService()
-    llm_service.bind_tools(
-        [
-            get_ratio_series,
-            get_ratios,
-            get_date_info,
-            get_ratio_snapshot,
-            generate_analytical_chart,
-        ]
-    )
-    return llm_service, [sys_prompt] + list(messages)
+def _prepare_ratio_call(state: AgentState) -> ExecutorCall:
+    """The model call of this step: ratio prompt and tools."""
+    return prepare_executor_call(state, get_ratio_prompt(), RATIO_TOOLS)
 
 
 def ratio_executor_node(state: AgentState, config: RunnableConfig | None = None) -> dict[str, Any]:
     """ratio_executor specifically handles ratio queries using primary models (sync)."""
-    llm_service, call_messages = _prepare_ratio_call(state)
-    response = llm_service.invoke(call_messages, config=config)
-    return {"messages": [response]}
+    return run_executor(_prepare_ratio_call(state), config)
 
 
 async def async_ratio_executor_node(
     state: AgentState, config: RunnableConfig | None = None
 ) -> dict[str, Any]:
     """ratio_executor specifically handles ratio queries using primary models (async)."""
-    llm_service, call_messages = _prepare_ratio_call(state)
-    response = await llm_service.ainvoke(call_messages, config=config)
-    return {"messages": [response]}
+    return await arun_executor(_prepare_ratio_call(state), config)

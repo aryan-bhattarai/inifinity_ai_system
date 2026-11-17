@@ -3,11 +3,12 @@
 Agent graph node that runs after ``persist_conversation_node`` and then ends the graph.
 ``save_memory_node`` stores the full ``messages`` list for the thread in
 ``RedisShortTermMemory``. With no thread id in the config nothing is saved, so unscoped turns
-never leak into a shared memory. A turn blocked by the input or output Guard is left out, so
-the blocked prompt or answer is never sent to the model again as history.
+never leak into a shared memory. A turn blocked by the input or output Guard, or whose answer
+was withheld for lack of data (``answer_grounded`` False), is left out, so the blocked prompt or
+unbacked answer is never sent to the model again as history.
 
 State keys:
-    - Reads: ``messages``, ``security_violation``; config key ``thread_id``.
+    - Reads: ``messages``, ``security_violation``, ``answer_grounded``; config key ``thread_id``.
     - Writes: nothing (returns an empty update).
 
 Depends on:
@@ -41,7 +42,7 @@ def save_memory_node(state: AgentState, config: RunnableConfig) -> dict[str, Any
         return {}
 
     messages = list(state.get("messages", []))
-    if state.get("security_violation"):
+    if state.get("security_violation") or state.get("answer_grounded") is False:
         messages = messages_before_current_turn(messages)
     RedisShortTermMemory().save(thread_id, messages)
 

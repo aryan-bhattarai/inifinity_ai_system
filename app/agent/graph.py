@@ -7,7 +7,9 @@ Defines the routing (edge) functions and ``build_graph``, which registers every 
 ``intent_classifier_node`` -> ``conversational_node`` / ``scope_guard_node`` (both go to
 ``response_tagger_node``) or an LLM executor (balance, ratio, trend, anomaly, comparison,
 report orchestrator, validation, date resolver). An executor goes to ``tool_execution_node``
-when its reply has tool calls, otherwise to ``response_tagger_node``. Tool results pass through
+when its reply has tool calls, otherwise to ``grounding_check_node``, which passes the answer to
+``response_tagger_node`` only if data was fetched for the question (else
+``graceful_fallback_node``). Tool results pass through
 ``result_validator_node`` and ``route_from_validator``, which loops back to the executor, or
 ends the loop on the retry budget (``graceful_fallback_node``). Once the total tool-call budget
 is used up the executor gets one more turn to answer; a reply that still asks for tools goes to
@@ -62,6 +64,7 @@ from app.agent.nodes.date_resolver_node import (
     date_resolver_node,
 )
 from app.agent.nodes.graceful_fallback_node import graceful_fallback_node
+from app.agent.nodes.grounding_check_node import grounding_check_node, route_from_grounding
 from app.agent.nodes.intent_classifier_node import (
     async_intent_classifier_node,
     intent_classifier_node,
@@ -137,17 +140,18 @@ def route_query(state: AgentState) -> str:
 
 
 def check_executor_tools(state: AgentState) -> str:
-    """Go to tool execution when the last AI message has tool calls, else tag the response.
+    """Go to tool execution when the last AI message has tool calls, else check the answer.
 
     Once the total call budget is used up, a reply that still asks for tools has no answer
-    text, so the turn ends with the fixed apology instead of an empty answer.
+    text, so the turn ends with the fixed apology instead of an empty answer. An answer goes
+    to ``grounding_check_node``, which releases it only if data was fetched for the question.
     """
     messages = state.get("messages", [])
     if messages and hasattr(messages[-1], "tool_calls") and messages[-1].tool_calls:
         if state.get("total_tool_calls", 0) >= MAX_TOTAL_TOOL_CALLS:
             return "graceful_fallback_node"
         return "tool_execution_node"
-    return "response_tagger_node"
+    return "grounding_check_node"
 
 
 def route_from_validator(state: AgentState) -> str:
@@ -276,6 +280,7 @@ def build_graph(
         RunnableLambda(date_resolver_node, afunc=async_date_resolver_node),
     )
 
+    workflow.add_node("grounding_check_node", grounding_check_node)
     workflow.add_node("tool_execution_node", tool_execution_node)
     workflow.add_node("result_validator_node", result_validator_node)
     workflow.add_node("response_tagger_node", response_tagger_node)
@@ -304,6 +309,7 @@ def build_graph(
     ]
     for ex in executors:
         workflow.add_conditional_edges(ex, check_executor_tools)
+    workflow.add_conditional_edges("grounding_check_node", route_from_grounding)
 
     workflow.add_conditional_edges("date_resolver_node", route_from_date_resolver)
 

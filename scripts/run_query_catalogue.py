@@ -57,7 +57,7 @@ from langchain_core.messages import ToolMessage
 
 from app.agent.graph import build_graph
 from app.agent.turn_config import build_turn_config
-from app.auth.factory import get_user_directory
+from app.auth.factory import get_branch_catalog, get_user_directory
 from app.auth.scope import build_principal
 from app.config import get_settings
 from app.security.guard_client import AnalyticsGuardClient
@@ -78,6 +78,8 @@ DEFAULT_RATE_LIMIT_WAIT_SECONDS = 60.0
 DEFAULT_RETRIES = 2
 GUARD_TIMEOUT_SECONDS = 5.0
 ANSWER_PREVIEW_CHARS = 300
+# The script builds a user context directly (no token is issued), so it names its own session.
+CATALOGUE_SESSION_ID = "query-catalogue"
 RATE_LIMIT_MARKERS = ("429", "rate limit", "rate_limit", "too many requests")
 
 
@@ -149,7 +151,8 @@ def load_user(client_id: str, username: str) -> dict[str, Any]:
         raise SystemExit(
             f"User '{username}' of client '{client_id}' does not exist or is inactive."
         )
-    context = build_principal(user, None).to_user_context()
+    principal = build_principal(user, None, get_branch_catalog(), CATALOGUE_SESSION_ID)
+    context = principal.to_user_context()
     return {
         "user_id": context.user_id,
         "full_name": context.full_name,

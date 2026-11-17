@@ -69,8 +69,9 @@ class LLMService:
 
         Args:
             primary_client: Injected primary model; built from settings when omitted.
-            secondary_client: Injected fallback model; built from settings when omitted. If its
-                creation fails, the failure is logged and no fallback is available.
+            secondary_client: Injected fallback model; built from settings when omitted. If none
+                is configured or its creation fails, a warning is logged and no fallback is
+                available.
             logger: Logger to use; defaults to a console logger.
             primary_timeout: Seconds before a primary async call is abandoned; settings default.
             secondary_timeout: Seconds before a secondary async call is abandoned; settings default.
@@ -108,6 +109,12 @@ class LLMService:
         # Initialize secondary client with failover protection
         if secondary_client:
             self.secondary_client = secondary_client
+        elif not (self.settings.SECONDARY_LLM_PROVIDER and self.settings.SECONDARY_LLM_MODEL):
+            self.logger.warning(
+                "No secondary LLM is configured (SECONDARY_LLM_PROVIDER/SECONDARY_LLM_MODEL): "
+                "a primary failure or timeout ends the request."
+            )
+            self.secondary_client = None
         else:
             try:
                 self.secondary_client = LLMFactory.create_client(

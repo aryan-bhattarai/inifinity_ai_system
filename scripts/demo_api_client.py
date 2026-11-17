@@ -32,6 +32,7 @@ REQUEST_TIMEOUT_SECONDS = 60.0
 STREAM_TIMEOUT_SECONDS = 300.0
 HEALTH_TIMEOUT_SECONDS = 15.0
 UNAUTHORIZED = 401
+VALIDATION_MESSAGE_PREFIX = "Value error, "  # how pydantic prefixes a validator's message
 
 
 class ApiError(Exception):
@@ -83,11 +84,20 @@ def _decode(data_lines: list[str]) -> dict[str, Any]:
 
 
 def _detail_of(response: httpx.Response) -> str:
-    """The API's ``detail`` message, or the status text when there is none."""
+    """The API's ``detail`` message, or the status text when there is none.
+
+    A validation error (HTTP 422) carries a list of problems; their messages are joined.
+    """
     try:
         detail = response.json().get("detail")
     except (ValueError, AttributeError):
         detail = None
+    if isinstance(detail, list):
+        detail = " ".join(
+            str(item.get("msg", "")).removeprefix(VALIDATION_MESSAGE_PREFIX)
+            for item in detail
+            if isinstance(item, dict)
+        ).strip()
     return str(detail) if detail else response.reason_phrase
 
 

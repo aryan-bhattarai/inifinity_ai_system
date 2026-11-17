@@ -9,7 +9,9 @@ that was already rotated; ``auth:refresh_revoked:<family>`` marks a login sessio
 ``consume`` uses a token up atomically with ``GETDEL`` (Redis 6.2+), so two concurrent uses
 cannot both succeed. Presenting a token that was already used returns ``REUSED`` and revokes
 the whole family, which also kills the newest token (theft detection). ``revoke`` is logout.
-A token whose family is revoked is treated as unknown.
+A token whose family is revoked is treated as unknown. The family id is also the login session id
+(``new_session_id``) carried by access tokens, and ``is_revoked`` lets every request check it, so
+logout and theft detection end the access tokens of that session at once.
 
 Depends on:
     - ``app.auth.errors``: ``SessionStoreUnavailableError``.
@@ -17,6 +19,8 @@ Depends on:
 
 Used by:
     - ``app.auth.refresh_service``: peek, consume, save and revoke tokens.
+    - ``app.auth.login_service``: ``new_session_id`` at login.
+    - ``app.api.auth``: ``is_revoked`` on every authenticated request.
     - ``app.auth.factory``: builds ``RedisRefreshTokenStore`` from the shared Redis client.
     - ``tests.test_auth_refresh``, ``tests.auth_support``.
 
@@ -30,6 +34,7 @@ Notes:
 import hashlib
 import json
 import secrets
+import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
@@ -49,6 +54,11 @@ _REVOKED_KEY = "auth:refresh_revoked"
 def new_refresh_token() -> str:
     """A fresh random refresh token (384 bits). Only its hash is ever stored."""
     return secrets.token_urlsafe(REFRESH_TOKEN_BYTES)
+
+
+def new_session_id() -> str:
+    """A fresh login-session (token family) id; access tokens carry it as ``sid``."""
+    return uuid.uuid4().hex
 
 
 def hash_refresh_token(token: str) -> str:
@@ -102,6 +112,10 @@ class RefreshTokenStore(Protocol):
         """Ends the login session this token belongs to (logout)."""
         ...
 
+    def is_revoked(self, session_id: str) -> bool:
+        """True once the login session was logged out or revoked for token reuse."""
+        ...
+
 
 class RedisRefreshTokenStore:
     """Refresh tokens in Redis, keyed by hash. Needs Redis 6.2+ (GETDEL).
@@ -151,6 +165,11 @@ class RedisRefreshTokenStore:
                 self._revoke_family(session.family_id)
                 return
             self._detect_reuse(token_hash)
+
+    def is_revoked(self, session_id: str) -> bool:
+        """Checks the family's revocation marker (one Redis ``EXISTS``)."""
+        with _translate_redis_errors():
+            return bool(self._client.exists(self._revoked_key(session_id)))
 
     def _detect_reuse(self, token_hash: str) -> ConsumeResult:
         """Checks the used marker; if found, revokes the family and reports ``REUSED``."""
