@@ -15,6 +15,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+from langchain_core.messages import HumanMessage, ToolMessage
+
 from app.agent.nodes.graceful_fallback_node import (
     NO_DATA_REPLY,
     TECHNICAL_ISSUE_REPLY,
@@ -150,8 +152,68 @@ class FallbackReplyTests(unittest.TestCase):
         self.assertEqual(NO_DATA_REPLY, reply)
         self.assertNotIn("technical", reply)
 
-    def test_exhausted_retries_still_say_technical_issue(self) -> None:
-        self.assertEqual(TECHNICAL_ISSUE_REPLY, graceful_fallback_node({})["final_output"])
+    def test_lookups_that_only_found_nothing_get_the_no_data_reply(self) -> None:
+        messages = [
+            HumanMessage("What was income in Smarch 2082?"),
+            ToolMessage(
+                content="UNKNOWN_MONTH: 'Smarch' ...", name="get_date_info", tool_call_id="1"
+            ),
+            ToolMessage(
+                content="ERROR_NO_DATA_FOUND: ...", name="get_metric_totals", tool_call_id="2"
+            ),
+        ]
+
+        self.assertEqual(
+            NO_DATA_REPLY, graceful_fallback_node({"messages": messages})["final_output"]
+        )
+
+    def test_a_failed_query_still_says_technical_issue(self) -> None:
+        messages = [
+            HumanMessage("What are our deposits?"),
+            ToolMessage(
+                content='{"error":"Query failed: timeout"}',
+                name="get_metric_totals",
+                tool_call_id="1",
+            ),
+        ]
+
+        reply = graceful_fallback_node({"messages": messages})["final_output"]
+
+        self.assertEqual(TECHNICAL_ISSUE_REPLY, reply)
+
+
+class DateInfoYearTests(unittest.TestCase):
+    def test_a_month_and_bs_year_are_passed_through(self) -> None:
+        _, service = run_date_info({"year_bs": 2082, "month_name_bs": "Asar"})
+
+        kwargs = service.get_date_info.call_args.kwargs
+        self.assertEqual((2082, 3), (kwargs["year_bs"], kwargs["month_bs"]))
+
+    def test_a_plain_year_as_fiscal_year_is_refused_with_the_right_field(self) -> None:
+        service = CopomisDataService(db=MagicMock())
+        service._execute = MagicMock(return_value=[])
+
+        with self.assertRaisesRegex(ValueError, "year_bs"):
+            service.get_date_info(fiscal_year_bs="2082")
+        service._execute.assert_not_called()
+
+
+class SeriesMonthNameTests(unittest.TestCase):
+    def test_nepali_month_points_carry_the_month_name(self) -> None:
+        summary_tools = importlib.import_module("app.tools.summary_tools")
+        points = [
+            {"period": "2081-04", "period_end": "2024-08-14", "value": 10},
+            {"period": "2082-03", "period_end": "2025-07-15", "value": 12},
+        ]
+
+        out = summary_tools._with_changes(points, summary_tools.BS_MONTH)
+
+        self.assertEqual(["Shrawan 2081", "Ashadh 2082"], [p["month"] for p in out])
+
+    def test_series_default_to_nepali_months(self) -> None:
+        summary_tools = importlib.import_module("app.tools.summary_tools")
+
+        self.assertEqual("bs_month", summary_tools.SeriesInput().granularity)
 
 
 if __name__ == "__main__":

@@ -266,19 +266,26 @@ class DateInfoInput(BaseModel):
     date_bs: str | None = Field(
         default=None, description="Nepali BS date to look up, as YYYY-MM-DD (e.g. '2082-03-31')."
     )
+    year_bs: int | None = Field(
+        default=None,
+        description=(
+            "BS calendar year, e.g. 2082 for 'Jestha 2082' or 'Asar 2082'. Use this when the "
+            "user names a month and a year."
+        ),
+    )
     fiscal_year_bs: str | None = Field(
         default=None,
         description=(
-            "Fiscal year (e.g. '2081/82'). Shrawan to Chaitra of BS year Y belong to fiscal year "
-            "Y/Y+1; Baisakh, Jestha and Ashadh of BS year Y belong to fiscal year Y-1/Y."
+            "Fiscal year as 'YYYY/YY' (e.g. '2081/82'), only when the user names a fiscal year. "
+            "It runs from Shrawan of its first year to Ashadh of the next."
         ),
     )
     month_name_bs: str | None = Field(
         default=None,
         description=(
-            "Nepali month name in any spelling (e.g. 'Jestha', 'Asar', 'Poush'). With "
-            "fiscal_year_bs it returns every day of that month that has data; the row with "
-            "is_month_end_bs true is the month's last day."
+            "Nepali month name in any spelling (e.g. 'Jestha', 'Asar', 'Poush'). With year_bs "
+            "it returns every day of that month that has data; the row with is_month_end_bs "
+            "true is the month's last day."
         ),
     )
 
@@ -525,6 +532,7 @@ def get_account_info(
 def get_date_info(
     date_ad: str | None = None,
     date_bs: str | None = None,
+    year_bs: int | None = None,
     fiscal_year_bs: str | None = None,
     month_name_bs: str | None = None,
     *,
@@ -544,6 +552,7 @@ def get_date_info(
         rows = service.get_date_info(
             date_ad=date_ad,
             date_bs=date_bs,
+            year_bs=year_bs,
             fiscal_year_bs=fiscal_year_bs,
             month_bs=month_bs,
         )
@@ -553,6 +562,8 @@ def get_date_info(
         return json.dumps(rows, default=str, indent=2)
     except PermissionError as e:
         return json.dumps({"error": f"ACCESS_DENIED: {e!s}"})
+    except ValueError as e:
+        return json.dumps({"error": f"INVALID_INPUT: {e!s}"})
     except Exception as e:
         return json.dumps({"error": f"Failed to fetch date info: {e!s}"})
 

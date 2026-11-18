@@ -9,6 +9,8 @@ per-turn limit, not a hallucinated tool name.
   ``tool_choice="required"``, so the model must fetch data before it can write an answer.
 - ``has_data_evidence``: the check ``grounding_check_node`` applies to every executor answer;
   an answer without evidence is withheld.
+- ``found_no_data``: nothing failed, but no tool found data for the question (the fallback
+  then says so instead of reporting a technical issue).
 - ``unverified_figures``: figures in an answer (amounts with separators or decimals, long
   numbers) that match no number in this turn's tool results, also as a percentage of a
   fraction. Reported for review only; computed figures (sums, differences) can legitimately
@@ -39,6 +41,10 @@ REQUIRED_TOOL_CHOICE = "required"
 NON_EVIDENCE_TOOLS = frozenset({"get_date_info", "generate_analytical_chart"})
 EVIDENCE_TOOLS = frozenset(tool.name for tool in all_tools) - NON_EVIDENCE_TOOLS
 PERCENT_SCALE = Decimal(100)
+# Tool replies that mean "nothing found" (the question asked for data that does not exist).
+MISSING_DATA_MARKERS = ("ERROR_NO_DATA_FOUND", "UNKNOWN_MONTH", "NO_MATCH", "NOT_APPLICABLE")
+# Tool replies that mean a query failed (the system's fault, not the question's).
+FAILURE_MARKERS = ("Failed to fetch", "Query failed", "Execution Error")
 
 # A figure in an answer: grouped digits (474,759,726.56 or 47,47,59,726.56), a decimal number,
 # or five or more plain digits. Years, days and branch codes (four digits or fewer) are skipped.
@@ -68,6 +74,20 @@ def _evidence(messages: Sequence[BaseMessage]) -> list[ToolMessage]:
 def has_data_evidence(messages: Sequence[BaseMessage]) -> bool:
     """True when a data tool ran for the current question."""
     return bool(_evidence(messages))
+
+
+def found_no_data(messages: Sequence[BaseMessage]) -> bool:
+    """True when nothing failed this turn but no tool returned data for the question.
+
+    Lookups that found nothing (no rows, an unknown month or name, a wrong input) are not a
+    fault of the system; a failed query is.
+    """
+    results = [str(m.content) for m in current_turn(messages) if isinstance(m, ToolMessage)]
+    if any(marker in result for result in results for marker in FAILURE_MARKERS):
+        return False
+    return not any(
+        not str(message.content).startswith(MISSING_DATA_MARKERS) for message in _evidence(messages)
+    )
 
 
 def tool_call_options(messages: Sequence[BaseMessage]) -> dict[str, str]:

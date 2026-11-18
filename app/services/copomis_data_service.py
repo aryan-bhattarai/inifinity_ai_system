@@ -81,6 +81,7 @@ RATIO_FORMULAS = {
 }
 CHANGE_PERIODS = ("day", "month", "yoy", "fytd")
 BS_MONTH_COUNT = 12
+FISCAL_YEAR_PATTERN = re.compile(r"\d{4}/\d{2}")
 MAX_TOP_N = 50
 RECONCILIATION_TOLERANCE = 0.01
 
@@ -744,6 +745,7 @@ class CopomisDataService:
         self,
         date_ad: str | None = None,
         date_bs: str | None = None,
+        year_bs: int | None = None,
         fiscal_year_bs: str | None = None,
         month_bs: int | None = None,
         limit: int = DEFAULT_LIMIT,
@@ -751,9 +753,14 @@ class CopomisDataService:
         """Retrieve date info for BS/AD conversion and fiscal year lookup.
 
         A month is chosen by its number (1 = Baisakh ... 12 = Chaitra), never by its stored name.
+        ``year_bs`` is the BS calendar year; ``fiscal_year_bs`` must look like ``2081/82``.
         """
         if month_bs is not None and not 1 <= month_bs <= BS_MONTH_COUNT:
             raise ValueError(f"month_bs must be 1 to {BS_MONTH_COUNT}.")
+        if fiscal_year_bs and not FISCAL_YEAR_PATTERN.fullmatch(fiscal_year_bs):
+            raise ValueError(
+                "fiscal_year_bs must look like '2081/82'; for a BS calendar year use year_bs."
+            )
         self._validate_date(date_ad)
         self._validate_date(date_bs)
         limit = self._clamp_limit(limit)
@@ -767,6 +774,9 @@ class CopomisDataService:
         if date_bs:
             conditions.append("date_bs = :date_bs")
             params["date_bs"] = date_bs
+        if year_bs is not None:
+            conditions.append("year_bs = :year_bs")
+            params["year_bs"] = year_bs
         if fiscal_year_bs:
             conditions.append("fiscal_year_bs = :fiscal_year_bs")
             params["fiscal_year_bs"] = fiscal_year_bs

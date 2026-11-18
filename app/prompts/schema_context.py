@@ -53,7 +53,8 @@ STOCK_VS_FLOW_RULES = """STOCK VS FLOW & TRENDS:
 - STOCK (Assets/Liabilities/Equity): BAL_CURRENT = point-in-time balance. Never sum across dates.
 - FLOW (Income/Expenses): BAL_CURRENT = cumulative since FY start. Resets at new FY.
 - "Since the start of the fiscal year": for a STOCK metric read change_fytd (against the first day of the fiscal year); a FLOW metric's value already IS the fiscal year to date.
-- What a FLOW metric earned or spent in one BS month = change_month on that month's last day (in Shrawan, the first month of the fiscal year, it is the value itself).
+- What a FLOW metric earned or spent IN one BS month = change_month on that month's last day (in Shrawan, the first month of the fiscal year, it is the value itself). The value on that day is the fiscal year to date, NOT the month's amount: never present it as what was earned in the month.
+- change_yoy compares with the same point of the previous fiscal year; change_fytd is the change since Shrawan 1 of this fiscal year. They are different: never present one as the other. No change_yoy → there is no previous fiscal year in the data.
 - CRITICAL TREND RULE: NEVER manually subtract historical dates to calculate Year-over-Year (YoY), Month-over-Month (MoM), or Day-over-Day (DoD) changes. ALWAYS fetch the single target date using `get_metric_snapshot` and read the pre-computed `chg_yoy_abs`, `chg_month_abs`, or `chg_day_abs` fields. Do NOT do math yourself."""
 
 NEPAL_CALENDAR_RULES = """NEPAL CALENDAR (BS):
@@ -62,7 +63,7 @@ NEPAL_CALENDAR_RULES = """NEPAL CALENDAR (BS):
 - When passing `date_bs` to the get_date_info tool, you MUST format it as YYYY-MM-DD (e.g. "2082 Ashadh 31" -> "2082-03-31").
 - NEVER try to align BS dates with AD dates manually. Always use get_date_info first.
 - A month means a Nepali (BS) month unless the user names an English one. "Compared to last month" → the change_month field (it compares with the last day of the previous BS month). A month-by-month series → granularity 'bs_month'.
-- The end of a BS month or a fiscal year → get_date_info with that fiscal_year_bs (and month_name_bs for a month), then use the row flagged is_month_end_bs (or is_fiscal_year_end). Never guess the last day: BS months have 29 to 32 days.
+- A month named with a year ("Jestha 2082", "end of Asar 2082") → get_date_info with month_name_bs and year_bs (the BS year as a number, e.g. 2082); use the row flagged is_month_end_bs for its last day. A fiscal year's end → get_date_info with fiscal_year_bs ('2081/82') and the row flagged is_fiscal_year_end. Never guess the last day: BS months have 29 to 32 days.
 - The fiscal year starts on Shrawan 1; find its AD date with get_date_info, never assume one."""
 
 

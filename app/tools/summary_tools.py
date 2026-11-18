@@ -28,9 +28,13 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
-from app.services.copomis_data_service import CHANGE_PERIODS, RATIO_FORMULAS
+from app.models.nepali_calendar import BS_MONTHS
+from app.services.copomis_data_service import CHANGE_PERIODS, RATIO_FORMULAS, get_data_range_note
 from app.tools.copomis_tools import _scoped_service
 
+# A month in a Nepali bank is a Nepali month: series use it unless an English month is asked for.
+BS_MONTH = "bs_month"
+DEFAULT_GRANULARITY = BS_MONTH
 AMOUNT_PLACES = 2
 PERCENT_PLACES = 2
 DEFAULT_TOP_N = 10
@@ -107,16 +111,32 @@ def _metric_row(row: dict[str, Any]) -> dict[str, Any]:
     return _compact(out)
 
 
-def _with_changes(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """Adds the change from the previous point to each point of a series."""
+def _no_data() -> str:
+    """The no-data reply, with the dates that do have data so the model need not guess one."""
+    return NO_DATA + get_data_range_note().replace("\n", " ")
+
+
+def _bs_month_label(period: str) -> str | None:
+    """'2081-04' -> 'Shrawan 2081', so the model never has to name a month from its number."""
+    year, _, month = period.partition("-")
+    names = BS_MONTHS.get(int(month)) if month.isdigit() else None
+    return f"{names[0].capitalize()} {year}" if names else None
+
+
+def _with_changes(
+    points: list[dict[str, Any]], granularity: str | None = None
+) -> list[dict[str, Any]]:
+    """Adds the change from the previous point to each point of a series (and BS month names)."""
     out, previous = [], None
     for point in points:
         value = point["value"]
         change = None if previous is None or value is None else value - previous
+        label = _bs_month_label(str(point["period"])) if granularity == BS_MONTH else None
         out.append(
             _compact(
                 {
                     "period": point["period"],
+                    "month": label,
                     "period_end": point["period_end"],
                     "value": _num(value),
                     "change": _num(change),
@@ -171,8 +191,8 @@ class SeriesInput(BaseModel):
     """Input schema for a time series."""
 
     granularity: str = Field(
-        default="month",
-        description="'month' (AD month), 'bs_month' (Nepali month), 'week' or 'day'. Use 'day' only for ranges up to 30 days.",
+        default=DEFAULT_GRANULARITY,
+        description="'bs_month' (Nepali month, the default; each point names its month), 'month' (English month, only when the user names one), 'week' or 'day'. Use 'day' only for ranges up to 30 days.",
     )
     from_date: str | None = Field(
         default=None, description="YYYY-MM-DD. Omit for the start of the data."
@@ -292,7 +312,7 @@ def get_metric_totals(
         service, branches = _scoped_service(branch_code, config)
         rows = service.get_metric_totals(metric_names, date, branches, by_branch)
         if not rows:
-            return NO_DATA
+            return _no_data()
         found = {row["metric_name"] for row in rows}
         payload: dict[str, Any] = {
             "date_ad": rows[0]["date_ad"],
@@ -309,7 +329,7 @@ def get_metric_totals(
 @tool("get_metric_series", args_schema=MetricSeriesInput)
 def get_metric_series(
     metric_name: str,
-    granularity: str = "month",
+    granularity: str = DEFAULT_GRANULARITY,
     from_date: str | None = None,
     to_date: str | None = None,
     branch_code: str | None = None,
@@ -327,13 +347,13 @@ def get_metric_series(
         service, branches = _scoped_service(branch_code, config)
         points = service.get_metric_series(metric_name, granularity, from_date, to_date, branches)
         if not points:
-            return NO_DATA
+            return _no_data()
         return _reply(
             {
                 "metric": metric_name,
                 "granularity": granularity,
                 "summary": _series_summary(points),
-                "points": _with_changes(points),
+                "points": _with_changes(points, granularity),
             }
         )
 
@@ -362,7 +382,7 @@ def get_largest_changes(
             metric_name, top_n, direction, from_date, to_date, branches
         )
         if not rows:
-            return NO_DATA
+            return _no_data()
         days = [
             {
                 "date_ad": row["date_ad"],
@@ -396,7 +416,7 @@ def get_head_breakdown(
         service, branches = _scoped_service(branch_code, config)
         rows = service.get_head_breakdown(group_code, date, branches)
         if not rows:
-            return NO_DATA
+            return _no_data()
         total = sum(row["balance"] or 0 for row in rows)
         listed = rows[: max(1, min(top_n, MAX_LISTED_ITEMS))]
         others = rows[len(listed) :]
@@ -530,7 +550,7 @@ def get_ratios(
         service, branches = _scoped_service(branch_code, config)
         totals = service.get_metric_totals(metrics, date, branches, by_branch=False)
         if not totals:
-            return NO_DATA
+            return _no_data()
         payload: dict[str, Any] = {
             "date_ad": totals[0]["date_ad"],
             "ratios": _ratio_values(totals, names, None),
@@ -547,7 +567,7 @@ def get_ratios(
 @tool("get_ratio_series", args_schema=RatioSeriesInput)
 def get_ratio_series(
     ratio_name: str,
-    granularity: str = "month",
+    granularity: str = DEFAULT_GRANULARITY,
     from_date: str | None = None,
     to_date: str | None = None,
     branch_code: str | None = None,
@@ -576,14 +596,14 @@ def get_ratio_series(
             value = None if ratio is None else Decimal(str(ratio))
             points.append({"period": p["period"], "period_end": p["period_end"], "value": value})
         if not points:
-            return NO_DATA
+            return _no_data()
         return _reply(
             {
                 "ratio": ratio_name,
                 "unit": "percent",
                 "granularity": granularity,
                 "summary": _series_summary(points),
-                "points": _with_changes(points),
+                "points": _with_changes(points, granularity),
             }
         )
 
@@ -610,7 +630,7 @@ def get_anomaly_summary(
         service, branches = _scoped_service(branch_code, config)
         result = service.get_anomaly_summary(anomaly_type, top_n, date, branches)
         if not result["counts"]:
-            return NO_DATA
+            return _no_data()
         anomalies = [
             {
                 "branch_code": row["branch_code"],
@@ -652,7 +672,7 @@ def check_reconciliation(
         service, branches = _scoped_service(branch_code, config)
         rows = service.check_reconciliation(date, group_code, branches)
         if not rows:
-            return NO_DATA
+            return _no_data()
         mismatches = []
         for row in rows:
             difference = (row["group_balance"] or 0) - (row["sub_heads_total"] or 0)

@@ -9,7 +9,8 @@ It is also reached from ``route_from_grounding`` when an answer was withheld bec
 fetched for the question; the text then says that no data was found.
 
 State keys:
-    - Reads: ``answer_grounded``.
+    - Reads: ``answer_grounded``, ``messages`` (a turn whose lookups only found nothing, e.g. an
+      unknown month or a date without data, also gets the no-data reply).
     - Writes: ``final_output``.
 
 Depends on:
@@ -27,6 +28,7 @@ Notes:
 
 from typing import Any
 
+from app.agent.grounding import found_no_data
 from app.agent.state import AgentState
 from app.logger.console import ConsoleLogger
 
@@ -48,6 +50,6 @@ def graceful_fallback_node(state: AgentState) -> dict[str, Any]:
     When the grounding check withheld the answer (``answer_grounded`` is False) nothing broke:
     no data was found for the question, so the user is told that, not that something failed.
     """
-    if state.get("answer_grounded") is False:
+    if state.get("answer_grounded") is False or found_no_data(state.get("messages", [])):
         return {"final_output": NO_DATA_REPLY}
     return {"final_output": TECHNICAL_ISSUE_REPLY}
