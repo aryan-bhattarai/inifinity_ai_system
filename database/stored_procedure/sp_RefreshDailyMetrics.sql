@@ -24,14 +24,18 @@ BEGIN
 
 	-- Backfill comparisons. Each % is of the size of the earlier value (ABS), so its sign is
 	-- the direction: a loss growing from -1M to -40M is -3900%, not +3900%.
+	-- A running total (k.is_flow = 1) restarts at zero on Shrawan 1, so its previous day and
+	-- previous month end are looked for inside the same fiscal year only, and without one the
+	-- start is zero: the day and month changes are then what was earned that day / that month
+	-- (in Shrawan, the whole value), never "this year's total minus last year's".
 	UPDATE m SET
 		val_prev_day	= p1.metric_value,
-		chg_day_abs		= m.metric_value - p1.metric_value,
+		chg_day_abs		= m.metric_value - COALESCE(p1.metric_value, CASE WHEN k.is_flow = 1 THEN 0 END),
 		chg_day_pct		= CASE WHEN p1.metric_value <> 0
 							THEN (m.metric_value - p1.metric_value) / ABS(p1.metric_value) * 100
 							END,
 		val_prev_month_end	= pm.metric_value,
-		chg_month_abs		= m.metric_value - pm.metric_value,
+		chg_month_abs		= m.metric_value - COALESCE(pm.metric_value, CASE WHEN k.is_flow = 1 THEN 0 END),
 		chg_month_pct		= CASE WHEN pm.metric_value <> 0
 								THEN (m.metric_value - pm.metric_value) / ABS(pm.metric_value) * 100
 								END,
@@ -46,16 +50,30 @@ BEGIN
 								THEN (m.metric_value - fo.metric_value) / ABS(fo.metric_value) * 100
 								END
 	FROM AGG_DAILY_METRICS m
+	JOIN DIM_DATE cur_day ON cur_day.date_id = m.date_id
 
-	-- Prior day
+	-- Kind of metric: a running total when every account head it uses is cumulative within the
+	-- fiscal year (income, expenses and what is built from them), else a balance.
+	CROSS APPLY (
+		SELECT CASE WHEN EXISTS (
+			SELECT 1 FROM MAP_METRIC_ACCOUNT ma
+			JOIN DIM_ACCOUNT_HEAD ah ON ah.account_head_id = ma.account_head_id
+			WHERE ma.metric_group_id = m.metric_group_id AND ah.is_cumulative_fy = 0
+		) THEN 0 ELSE 1 END AS is_flow
+	) k
+
+	-- Prior day (a running total: within the same fiscal year)
 	OUTER APPLY (
-		SELECT TOP 1 metric_value FROM AGG_DAILY_METRICS
-		WHERE metric_group_id = m.metric_group_id
-		AND branch_id = m.branch_id AND date_id < m.date_id
-		ORDER BY date_id DESC
-	) P1
+		SELECT TOP 1 am1.metric_value
+		FROM AGG_DAILY_METRICS am1
+		JOIN DIM_DATE d1 ON am1.date_id = d1.date_id
+		WHERE am1.metric_group_id = m.metric_group_id
+		AND am1.branch_id = m.branch_id AND am1.date_id < m.date_id
+		AND (k.is_flow = 0 OR d1.fiscal_year_bs = cur_day.fiscal_year_bs)
+		ORDER BY am1.date_id DESC
+	) p1
 
-	-- Prior month end
+	-- Prior BS month end (a running total: within the same fiscal year)
 	OUTER APPLY (
 		SELECT TOP 1 am2.metric_value
 		FROM AGG_DAILY_METRICS am2
@@ -64,6 +82,7 @@ BEGIN
 		AND am2.branch_id = m.branch_id
 		AND d2.is_month_end_bs = 1
 		AND am2.date_id < m.date_id
+		AND (k.is_flow = 0 OR d2.fiscal_year_bs = cur_day.fiscal_year_bs)
 		ORDER BY am2.date_id DESC
 	) pm
 
@@ -95,23 +114,17 @@ BEGIN
 	) py
 
 	-- Fiscal year opening: the first stored day of the current fiscal year (Shrawan 1 when it
-	-- has data). Balances only: an income or expense figure already is the fiscal year to date,
-	-- and its first day is one day's income, so a change against it means nothing. A metric is a
-	-- running total when every account head it uses is cumulative within the fiscal year.
+	-- has data). Balances only: a running total already is the fiscal year to date, and its
+	-- first day is one day's income, so a change against it means nothing.
 	OUTER APPLY (
 		SELECT TOP 1 am.metric_value
-		FROM DIM_DATE cur
-		JOIN DIM_DATE fy_day ON fy_day.fiscal_year_bs = cur.fiscal_year_bs
+		FROM DIM_DATE fy_day
 		JOIN AGG_DAILY_METRICS am
 			ON am.date_id = fy_day.date_id
 			AND am.metric_group_id = m.metric_group_id
 			AND am.branch_id = m.branch_id
-		WHERE cur.date_id = m.date_id
-			AND EXISTS (
-				SELECT 1 FROM MAP_METRIC_ACCOUNT ma
-				JOIN DIM_ACCOUNT_HEAD ah ON ah.account_head_id = ma.account_head_id
-				WHERE ma.metric_group_id = m.metric_group_id AND ah.is_cumulative_fy = 0
-			)
+		WHERE fy_day.fiscal_year_bs = cur_day.fiscal_year_bs
+			AND k.is_flow = 0
 		ORDER BY fy_day.date_id
 	) fo
 	WHERE m.date_id = @date_id

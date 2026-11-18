@@ -28,6 +28,8 @@ from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
+from app.metric_definitions import get_metric_catalog
+from app.metric_definitions.models import FLOW_KIND
 from app.models.nepali_calendar import BS_MONTHS
 from app.services.copomis_data_service import CHANGE_PERIODS, RATIO_FORMULAS, get_data_range_note
 from app.tools.copomis_tools import _scoped_service
@@ -35,6 +37,17 @@ from app.tools.copomis_tools import _scoped_service
 # A month in a Nepali bank is a Nepali month: series use it unless an English month is asked for.
 BS_MONTH = "bs_month"
 DEFAULT_GRANULARITY = BS_MONTH
+_METRIC_CATALOG = get_metric_catalog()
+FLOW_ROW_NOTE = (
+    "running total since Shrawan 1 (the fiscal year start, when it was zero): "
+    "fiscal_year_to_date is the year so far; bs_month_to_date is what came in during the BS "
+    "month up to this date (on a month's last day: the whole month); this_day is this day's"
+)
+FLOW_SERIES_NOTE = (
+    "Each value is a running total since Shrawan 1 (the fiscal year to date), not that period's "
+    "amount. A period's own amount is its change from the period before; for the first period "
+    "of a fiscal year it is the value itself."
+)
 AMOUNT_PLACES = 2
 PERCENT_PLACES = 2
 DEFAULT_TOP_N = 10
@@ -97,8 +110,40 @@ def _run(action) -> str:
         return _reply({"error": f"Query failed: {exc!s}"})
 
 
+def _is_flow(metric_name: str) -> bool:
+    """Whether ``config/metrics.yaml`` defines the metric as a running total of the fiscal year."""
+    metric = _METRIC_CATALOG.find(metric_name)
+    return metric is not None and metric.kind == FLOW_KIND
+
+
+def _flow_row(row: dict[str, Any]) -> dict[str, Any]:
+    """A running total, named for what it is so it is never read as a month's or a balance.
+
+    ``fiscal_year_to_date`` is the value (since Shrawan 1); ``bs_month_to_date`` and
+    ``this_day`` are what was earned or spent in the BS month up to this date and on this day.
+    Percent changes of a running total against its own earlier total mean nothing and are left
+    out; the year-on-year change compares like with like and is kept.
+    """
+    change_yoy = row.get("chg_yoy_abs")
+    previous_year = None if change_yoy is None else row["value"] - change_yoy
+    return _compact(
+        {
+            "metric": row["metric_name"],
+            "branch_code": row.get("branch_code"),
+            "kind": FLOW_ROW_NOTE,
+            "fiscal_year_to_date": _num(row["value"]),
+            "bs_month_to_date": _num(row.get("chg_month_abs")),
+            "this_day": _num(row.get("chg_day_abs")),
+            "change_yoy": _num(change_yoy),
+            "change_yoy_pct": _change_pct(change_yoy, previous_year),
+        }
+    )
+
+
 def _metric_row(row: dict[str, Any]) -> dict[str, Any]:
     """Value plus absolute and percentage change for each period (percentages from the sums)."""
+    if _is_flow(row["metric_name"]):
+        return _flow_row(row)
     value = row["value"]
     out: dict[str, Any] = {"metric": row["metric_name"], "value": _num(value)}
     if "branch_code" in row:
@@ -348,14 +393,15 @@ def get_metric_series(
         points = service.get_metric_series(metric_name, granularity, from_date, to_date, branches)
         if not points:
             return _no_data()
-        return _reply(
-            {
-                "metric": metric_name,
-                "granularity": granularity,
-                "summary": _series_summary(points),
-                "points": _with_changes(points, granularity),
-            }
-        )
+        payload = {
+            "metric": metric_name,
+            "granularity": granularity,
+            "summary": _series_summary(points),
+            "points": _with_changes(points, granularity),
+        }
+        if _is_flow(metric_name):
+            payload["note"] = FLOW_SERIES_NOTE
+        return _reply(payload)
 
     return _run(action)
 

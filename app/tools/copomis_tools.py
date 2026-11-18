@@ -110,7 +110,8 @@ FLOW_CAGR_REPLY = (
 )
 
 UNKNOWN_MONTH_REPLY = (
-    "UNKNOWN_MONTH: '{month}' is not a Nepali month. Use one of: "
+    "UNKNOWN_MONTH: '{month}' is not a Nepali month. Do not replace it with another month: "
+    "tell the user it is not a month name and ask which month they mean. The months are: "
     + ", ".join(names[0].capitalize() for names in BS_MONTHS.values())
     + "."
 )

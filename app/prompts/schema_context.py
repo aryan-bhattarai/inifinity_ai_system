@@ -53,7 +53,7 @@ STOCK_VS_FLOW_RULES = """STOCK VS FLOW & TRENDS:
 - STOCK (Assets/Liabilities/Equity): BAL_CURRENT = point-in-time balance. Never sum across dates.
 - FLOW (Income/Expenses): BAL_CURRENT = cumulative since FY start. Resets at new FY.
 - "Since the start of the fiscal year": for a STOCK metric read change_fytd (against the first day of the fiscal year); a FLOW metric's value already IS the fiscal year to date.
-- What a FLOW metric earned or spent IN one BS month = change_month on that month's last day (in Shrawan, the first month of the fiscal year, it is the value itself). The value on that day is the fiscal year to date, NOT the month's amount: never present it as what was earned in the month.
+- For a FLOW metric `get_metric_totals` gives fiscal_year_to_date, bs_month_to_date and this_day. What was earned or spent IN one BS month = bs_month_to_date on that month's last day. Report the field the question asks about, by its meaning: fiscal_year_to_date is never "earned in the month".
 - change_yoy compares with the same point of the previous fiscal year; change_fytd is the change since Shrawan 1 of this fiscal year. They are different: never present one as the other. No change_yoy → there is no previous fiscal year in the data.
 - CRITICAL TREND RULE: NEVER manually subtract historical dates to calculate Year-over-Year (YoY), Month-over-Month (MoM), or Day-over-Day (DoD) changes. ALWAYS fetch the single target date using `get_metric_snapshot` and read the pre-computed `chg_yoy_abs`, `chg_month_abs`, or `chg_day_abs` fields. Do NOT do math yourself."""
 

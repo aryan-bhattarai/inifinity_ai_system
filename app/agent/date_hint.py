@@ -35,6 +35,11 @@ _NAMED_DATES = tuple(
     )
 )
 _NUMERIC_DATE = re.compile(r"\b(?P<year>20\d{2})[-/.](?P<month>\d{1,2})[-/.](?P<day>\d{1,2})\b")
+# A month named with a year and no day: "Jestha 2082", "end of Asar 2082", "2081 Poush".
+_MONTHS_OF_YEAR = tuple(
+    re.compile(rf"\b{pattern}\b", re.IGNORECASE)
+    for pattern in (rf"{_MONTH_NAME}[\s,]+{_YEAR}", rf"{_YEAR}[\s,]+{_MONTH_NAME}")
+)
 
 
 def _bs_date(year: int, month: int, day: int) -> str | None:
@@ -62,15 +67,46 @@ def find_bs_dates(text: str) -> tuple[str, ...]:
     return tuple(dict.fromkeys(date for _, date in sorted(found)))
 
 
+def _full_date_spans(text: str) -> list[tuple[int, int]]:
+    """Where the full named dates (with a day) are, so their month and year are not re-read."""
+    return [match.span() for pattern in _NAMED_DATES for match in pattern.finditer(text)]
+
+
+def find_bs_months(text: str) -> tuple[tuple[int, str], ...]:
+    """The BS months named with a year but no day, as ``(year, Month)``, without repeats."""
+    taken = _full_date_spans(text)
+    found: list[tuple[int, tuple[int, str]]] = []
+    for pattern in _MONTHS_OF_YEAR:
+        for match in pattern.finditer(text):
+            start, end = match.span()
+            if any(start < t_end and t_start < end for t_start, t_end in taken):
+                continue
+            number = month_number(match["month"])
+            if number is not None:
+                found.append((start, (int(match["year"]), BS_MONTHS[number][0].capitalize())))
+    return tuple(dict.fromkeys(month for _, month in sorted(found)))
+
+
 def format_date_hint(question: str) -> str:
-    """A system-prompt line naming the question's BS dates, or "" when it has none."""
+    """System-prompt lines naming the question's BS dates and months, or "" when it has none."""
+    hint = ""
     dates = find_bs_dates(question)
-    if not dates:
-        return ""
-    listed = ", ".join(dates)
-    return (
-        f"\n\nNEPALI DATES IN THIS QUESTION: {listed} (BS, YYYY-MM-DD). Before fetching any "
-        "figure, call get_date_info with date_bs set to each of them to get the AD date, then "
-        "use that AD date. Never treat a BS date as an AD date, and never say a BS date has no "
-        "data before converting it."
-    )
+    if dates:
+        hint += (
+            f"\n\nNEPALI DATES IN THIS QUESTION: {', '.join(dates)} (BS, YYYY-MM-DD). Before "
+            "fetching any figure, call get_date_info with date_bs set to each of them to get the "
+            "AD date, then use that AD date. Never treat a BS date as an AD date, and never say "
+            "a BS date has no data before converting it."
+        )
+    months = find_bs_months(question)
+    if months:
+        listed = ", ".join(f"{name} {year}" for year, name in months)
+        calls = "; ".join(
+            f"get_date_info(year_bs={year}, month_name_bs='{name}')" for year, name in months
+        )
+        hint += (
+            f"\n\nNEPALI MONTHS IN THIS QUESTION: {listed}. Call {calls}. The row with "
+            "is_month_end_bs true is the month's last day: fetch the figures on that AD date "
+            "(for what came in during the month, read bs_month_to_date there)."
+        )
+    return hint

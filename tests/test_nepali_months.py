@@ -120,7 +120,7 @@ class FiscalYearToDateTests(unittest.TestCase):
 
     def test_the_change_is_against_the_first_day_of_the_fiscal_year(self) -> None:
         for clause in (
-            "fy_day.fiscal_year_bs = cur.fiscal_year_bs",
+            "fy_day.fiscal_year_bs = cur_day.fiscal_year_bs",
             "chg_fytd_abs\t\t= m.metric_value - fo.metric_value",
             "ABS(fo.metric_value)",
         ):
@@ -129,6 +129,60 @@ class FiscalYearToDateTests(unittest.TestCase):
 
     def test_running_totals_get_no_opening(self) -> None:
         self.assertIn("ah.is_cumulative_fy = 0", self.sql)
+        self.assertIn("AND k.is_flow = 0", self.sql)
+
+    def test_a_running_totals_day_and_month_stay_inside_its_fiscal_year(self) -> None:
+        same_year = r"k\.is_flow = 0 OR d\d\.fiscal_year_bs = cur_day\.fiscal_year_bs"
+
+        self.assertEqual(2, len(re.findall(same_year, self.sql)))  # previous day and month end
+        self.assertEqual(2, self.sql.count("CASE WHEN k.is_flow = 1 THEN 0 END"))  # start at 0
+
+
+class FlowToolOutputTests(unittest.TestCase):
+    """A running total is named for what it is, so it is never read as a month's amount."""
+
+    def test_income_is_labelled_year_to_date_with_the_months_own_amount(self) -> None:
+        summary_tools = importlib.import_module("app.tools.summary_tools")
+        row = {
+            "metric_name": "Total Income",
+            "value": 24966468.69,
+            "chg_day_abs": 66732.30,
+            "chg_month_abs": 1129475.96,
+            "chg_yoy_abs": None,
+            "chg_fytd_abs": None,
+        }
+
+        out = summary_tools._metric_row(row)
+
+        self.assertEqual(24966468.69, out["fiscal_year_to_date"])
+        self.assertEqual(1129475.96, out["bs_month_to_date"])
+        self.assertNotIn("value", out)
+        self.assertNotIn("change_month_pct", out)
+
+    def test_a_balance_keeps_its_value_and_changes(self) -> None:
+        summary_tools = importlib.import_module("app.tools.summary_tools")
+        row = {"metric_name": "Total Deposits", "value": 110, "chg_month_abs": 10}
+
+        out = summary_tools._metric_row(row)
+
+        self.assertEqual(
+            (110, 10, 10.0), (out["value"], out["change_month"], out["change_month_pct"])
+        )
+
+
+class MonthOfYearHintTests(unittest.TestCase):
+    def test_a_month_with_a_year_gets_its_lookup(self) -> None:
+        from app.agent.date_hint import find_bs_months, format_date_hint
+
+        self.assertEqual(((2082, "Jestha"),), find_bs_months("What was income in Jeth 2082?"))
+        self.assertEqual(((2082, "Ashadh"),), find_bs_months("loans at the end of Asar 2082"))
+        self.assertIn("year_bs=2081, month_name_bs='Poush'", format_date_hint("2081 Poush income"))
+
+    def test_a_full_date_is_not_read_as_a_month_too(self) -> None:
+        from app.agent.date_hint import find_bs_months
+
+        self.assertEqual((), find_bs_months("deposits on 31 Ashadh 2082"))
+        self.assertEqual((), find_bs_months("deposits on 2082 Ashadh 31"))
 
 
 class PromptRuleTests(unittest.TestCase):
@@ -139,7 +193,7 @@ class PromptRuleTests(unittest.TestCase):
 
     def test_flow_months_and_the_fiscal_year_to_date_are_explained(self) -> None:
         self.assertIn("change_fytd", STOCK_VS_FLOW_RULES)
-        self.assertIn("change_month on that month's last day", STOCK_VS_FLOW_RULES)
+        self.assertIn("bs_month_to_date on that month's last day", STOCK_VS_FLOW_RULES)
 
     def test_the_balance_executor_knows_stock_from_flow(self) -> None:
         self.assertIn(STOCK_VS_FLOW_RULES, get_balance_prompt())

@@ -52,12 +52,14 @@ from app.tools.copomis_tools import (
 from app.tools.summary_tools import (
     get_largest_changes,
     get_metric_series,
+    get_metric_totals,
     get_ratio_series,
 )
 
 TREND_TOOLS = (
     get_largest_changes,
     get_metric_series,
+    get_metric_totals,
     get_ratio_series,
     get_account_info,
     get_balance_trend,
