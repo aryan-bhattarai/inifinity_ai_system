@@ -36,6 +36,7 @@ from pydantic import BaseModel, Field
 
 from app.metric_definitions import get_metric_catalog
 from app.metric_definitions.models import FLOW_KIND
+from app.models.nepali_calendar import BS_MONTHS, month_number
 from app.services.copomis_data_service import CopomisDataService
 from app.services.user_service import UserContext
 from app.tenancy.data_source import UnknownDataSourceError, get_data_source_resolver
@@ -106,6 +107,12 @@ FLOW_CAGR_REPLY = (
     "with the whole previous one). If change_yoy is empty, tell the user the data holds no "
     "previous fiscal year to compare with. Report only that and the fiscal-year-to-date value "
     "with its date, not the daily or monthly changes."
+)
+
+UNKNOWN_MONTH_REPLY = (
+    "UNKNOWN_MONTH: '{month}' is not a Nepali month. Use one of: "
+    + ", ".join(names[0].capitalize() for names in BS_MONTHS.values())
+    + "."
 )
 
 # --- Helpers ---
@@ -256,10 +263,23 @@ class DateInfoInput(BaseModel):
     """Input schema for date info lookup."""
 
     date_ad: str | None = Field(default=None, description="English date (YYYY-MM-DD) to look up.")
-    date_bs: str | None = Field(default=None, description="Nepali BS date string to look up.")
-    fiscal_year_bs: str | None = Field(default=None, description="Fiscal year (e.g. '2081/82').")
+    date_bs: str | None = Field(
+        default=None, description="Nepali BS date to look up, as YYYY-MM-DD (e.g. '2082-03-31')."
+    )
+    fiscal_year_bs: str | None = Field(
+        default=None,
+        description=(
+            "Fiscal year (e.g. '2081/82'). Shrawan to Chaitra of BS year Y belong to fiscal year "
+            "Y/Y+1; Baisakh, Jestha and Ashadh of BS year Y belong to fiscal year Y-1/Y."
+        ),
+    )
     month_name_bs: str | None = Field(
-        default=None, description="Nepali month name (e.g. 'KARTIK', 'SHRAWAN')."
+        default=None,
+        description=(
+            "Nepali month name in any spelling (e.g. 'Jestha', 'Asar', 'Poush'). With "
+            "fiscal_year_bs it returns every day of that month that has data; the row with "
+            "is_month_end_bs true is the month's last day."
+        ),
     )
 
 
@@ -514,6 +534,10 @@ def get_date_info(
     Convert between BS (Bikram Sambat) and AD (Gregorian) dates. Look up fiscal year and month info.
     Use this when user mentions Nepali dates, fiscal years, or BS month names.
     """
+    # Any spelling of the month (Jestha, Jeth, Asar, Ashadh ...) is looked up by its number.
+    month_bs = month_number(month_name_bs) if month_name_bs else None
+    if month_name_bs and month_bs is None:
+        return UNKNOWN_MONTH_REPLY.format(month=month_name_bs)
     # Date info is not branch-sensitive, but it is read from the user's own client
     try:
         service = _data_service(_get_user_context(config))
@@ -521,7 +545,7 @@ def get_date_info(
             date_ad=date_ad,
             date_bs=date_bs,
             fiscal_year_bs=fiscal_year_bs,
-            month_name_bs=month_name_bs,
+            month_bs=month_bs,
         )
 
         if not rows or len(rows) == 0:

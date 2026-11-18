@@ -5,8 +5,11 @@ Agent graph node reached from ``route_from_validator`` when ``tool_retries`` rea
 after ``MAX_TOTAL_TOOL_CALLS`` rounds. ``graceful_fallback_node`` sets a fixed, non-technical apology as
 ``final_output`` and leaks no error detail to the user.
 
+It is also reached from ``route_from_grounding`` when an answer was withheld because no data was
+fetched for the question; the text then says that no data was found.
+
 State keys:
-    - Reads: nothing.
+    - Reads: ``answer_grounded``.
     - Writes: ``final_output``.
 
 Depends on:
@@ -30,11 +33,21 @@ from app.logger.console import ConsoleLogger
 logger = ConsoleLogger(name="LangGraph_nodes")
 
 
+TECHNICAL_ISSUE_REPLY = (
+    "I'm sorry, I encountered a technical issue while fetching that data. Please try again."
+)
+NO_DATA_REPLY = (
+    "I could not find data in the database for that question, so I will not guess an answer. "
+    "Please check the dates, branch or names in it, or ask it another way."
+)
+
+
 def graceful_fallback_node(state: AgentState) -> dict[str, Any]:
+    """The apology for a turn without an answer.
+
+    When the grounding check withheld the answer (``answer_grounded`` is False) nothing broke:
+    no data was found for the question, so the user is told that, not that something failed.
     """
-    Catches excessive tool retries or complete failures.
-    """
-    error_msg = (
-        "I'm sorry, I encountered a technical issue while fetching that data. Please try again."
-    )
-    return {"final_output": error_msg}
+    if state.get("answer_grounded") is False:
+        return {"final_output": NO_DATA_REPLY}
+    return {"final_output": TECHNICAL_ISSUE_REPLY}

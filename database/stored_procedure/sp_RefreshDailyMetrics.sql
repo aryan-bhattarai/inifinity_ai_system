@@ -39,9 +39,14 @@ BEGIN
 		chg_yoy_abs			= m.metric_value - py.metric_value,
 		chg_yoy_pct			= CASE WHEN py.metric_value <> 0
 								THEN (m.metric_value - py.metric_value) / ABS(py.metric_value) * 100
+								END,
+		val_fy_opening		= fo.metric_value,
+		chg_fytd_abs		= m.metric_value - fo.metric_value,
+		chg_fytd_pct		= CASE WHEN fo.metric_value <> 0
+								THEN (m.metric_value - fo.metric_value) / ABS(fo.metric_value) * 100
 								END
 	FROM AGG_DAILY_METRICS m
-	
+
 	-- Prior day
 	OUTER APPLY (
 		SELECT TOP 1 metric_value FROM AGG_DAILY_METRICS
@@ -88,5 +93,26 @@ BEGIN
 		WHERE cur.date_id = m.date_id
 		ORDER BY prev.day_bs DESC
 	) py
+
+	-- Fiscal year opening: the first stored day of the current fiscal year (Shrawan 1 when it
+	-- has data). Balances only: an income or expense figure already is the fiscal year to date,
+	-- and its first day is one day's income, so a change against it means nothing. A metric is a
+	-- running total when every account head it uses is cumulative within the fiscal year.
+	OUTER APPLY (
+		SELECT TOP 1 am.metric_value
+		FROM DIM_DATE cur
+		JOIN DIM_DATE fy_day ON fy_day.fiscal_year_bs = cur.fiscal_year_bs
+		JOIN AGG_DAILY_METRICS am
+			ON am.date_id = fy_day.date_id
+			AND am.metric_group_id = m.metric_group_id
+			AND am.branch_id = m.branch_id
+		WHERE cur.date_id = m.date_id
+			AND EXISTS (
+				SELECT 1 FROM MAP_METRIC_ACCOUNT ma
+				JOIN DIM_ACCOUNT_HEAD ah ON ah.account_head_id = ma.account_head_id
+				WHERE ma.metric_group_id = m.metric_group_id AND ah.is_cumulative_fy = 0
+			)
+		ORDER BY fy_day.date_id
+	) fo
 	WHERE m.date_id = @date_id
 END;

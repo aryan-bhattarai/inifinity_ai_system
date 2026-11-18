@@ -52,13 +52,18 @@ SUPPORTED_METRICS = build_supported_metrics(get_metric_catalog())
 STOCK_VS_FLOW_RULES = """STOCK VS FLOW & TRENDS:
 - STOCK (Assets/Liabilities/Equity): BAL_CURRENT = point-in-time balance. Never sum across dates.
 - FLOW (Income/Expenses): BAL_CURRENT = cumulative since FY start. Resets at new FY.
+- "Since the start of the fiscal year": for a STOCK metric read change_fytd (against the first day of the fiscal year); a FLOW metric's value already IS the fiscal year to date.
+- What a FLOW metric earned or spent in one BS month = change_month on that month's last day (in Shrawan, the first month of the fiscal year, it is the value itself).
 - CRITICAL TREND RULE: NEVER manually subtract historical dates to calculate Year-over-Year (YoY), Month-over-Month (MoM), or Day-over-Day (DoD) changes. ALWAYS fetch the single target date using `get_metric_snapshot` and read the pre-computed `chg_yoy_abs`, `chg_month_abs`, or `chg_day_abs` fields. Do NOT do math yourself."""
 
 NEPAL_CALENDAR_RULES = """NEPAL CALENDAR (BS):
 - BS months: Baisakh(1), Jestha(2), Ashadh(3), Shrawan(4), Bhadra(5), Ashwin(6), Kartik(7), Mangsir(8), Poush(9), Magh(10), Falgun(11), Chaitra(12)
 - Fiscal year: Shrawan(4) to Ashadh(3).
 - When passing `date_bs` to the get_date_info tool, you MUST format it as YYYY-MM-DD (e.g. "2082 Ashadh 31" -> "2082-03-31").
-- NEVER try to align BS dates with AD dates manually. Always use get_date_info first."""
+- NEVER try to align BS dates with AD dates manually. Always use get_date_info first.
+- A month means a Nepali (BS) month unless the user names an English one. "Compared to last month" → the change_month field (it compares with the last day of the previous BS month). A month-by-month series → granularity 'bs_month'.
+- The end of a BS month or a fiscal year → get_date_info with that fiscal_year_bs (and month_name_bs for a month), then use the row flagged is_month_end_bs (or is_fiscal_year_end). Never guess the last day: BS months have 29 to 32 days.
+- The fiscal year starts on Shrawan 1; find its AD date with get_date_info, never assume one."""
 
 
 CONTEXT_HANDLING_RULES = """CONTEXT RULES:

@@ -80,6 +80,7 @@ RATIO_FORMULAS = {
     "cash_to_deposit": ("Cash & Bank", "Total Deposits"),
 }
 CHANGE_PERIODS = ("day", "month", "yoy", "fytd")
+BS_MONTH_COUNT = 12
 MAX_TOP_N = 50
 RECONCILIATION_TOLERANCE = 0.01
 
@@ -744,10 +745,15 @@ class CopomisDataService:
         date_ad: str | None = None,
         date_bs: str | None = None,
         fiscal_year_bs: str | None = None,
-        month_name_bs: str | None = None,
+        month_bs: int | None = None,
         limit: int = DEFAULT_LIMIT,
     ) -> list[dict[str, Any]]:
-        """Retrieve date info for BS/AD conversion and fiscal year lookup."""
+        """Retrieve date info for BS/AD conversion and fiscal year lookup.
+
+        A month is chosen by its number (1 = Baisakh ... 12 = Chaitra), never by its stored name.
+        """
+        if month_bs is not None and not 1 <= month_bs <= BS_MONTH_COUNT:
+            raise ValueError(f"month_bs must be 1 to {BS_MONTH_COUNT}.")
         self._validate_date(date_ad)
         self._validate_date(date_bs)
         limit = self._clamp_limit(limit)
@@ -764,9 +770,9 @@ class CopomisDataService:
         if fiscal_year_bs:
             conditions.append("fiscal_year_bs = :fiscal_year_bs")
             params["fiscal_year_bs"] = fiscal_year_bs
-        if month_name_bs:
-            conditions.append("month_name_bs = :month_name_bs")
-            params["month_name_bs"] = month_name_bs
+        if month_bs is not None:
+            conditions.append("month_bs = :month_bs")
+            params["month_bs"] = month_bs
 
         where = (" WHERE " + " AND ".join(conditions)) if conditions else ""
         query = f"SELECT TOP {limit} * FROM DIM_DATE{where} ORDER BY date_ad DESC"

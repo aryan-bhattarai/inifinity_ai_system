@@ -17,25 +17,12 @@ Used by:
 
 import re
 
-BS_MONTHS = {
-    1: ("baisakh", "baishakh", "vaisakh", "vaishakh", "besakh"),
-    2: ("jestha", "jeth", "jyeshtha"),
-    3: ("ashadh", "asadh", "ashar", "asar", "ashad"),
-    4: ("shrawan", "shravan", "srawan", "sawan", "saun"),
-    5: ("bhadra", "bhadau"),
-    6: ("ashwin", "asoj", "aswin", "ashoj"),
-    7: ("kartik", "kartika"),
-    8: ("mangsir", "mansir", "marga", "margashirsha"),
-    9: ("poush", "paush", "push", "pus"),
-    10: ("magh",),
-    11: ("falgun", "phalgun", "fagun"),
-    12: ("chaitra", "chait", "chaite"),
-}
+from app.models.nepali_calendar import BS_MONTHS, month_number, month_spellings
+
 BS_NUMERIC_MIN_YEAR = 2070  # BS 2070 = AD 2013; AD years this high are far in the future
 BS_MAX_DAY = 32  # BS months have up to 32 days
 
-_MONTH_NUMBER = {name: number for number, names in BS_MONTHS.items() for name in names}
-_MONTH = "|".join(sorted(_MONTH_NUMBER, key=len, reverse=True))
+_MONTH = "|".join(month_spellings())
 _YEAR = r"(?P<year>20\d{2})"
 _DAY = r"(?P<day>\d{1,2})(?:st|nd|rd|th)?"
 _MONTH_NAME = rf"(?P<month>{_MONTH})"
@@ -62,7 +49,7 @@ def find_bs_dates(text: str) -> tuple[str, ...]:
     found: list[tuple[int, str]] = []
     for pattern in _NAMED_DATES:
         for match in pattern.finditer(text):
-            month = _MONTH_NUMBER[match["month"].lower()]
+            month = month_number(match["month"])
             date = _bs_date(int(match["year"]), month, int(match["day"]))
             if date:
                 found.append((match.start(), date))

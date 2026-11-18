@@ -19,7 +19,12 @@ Notes:
     - Prompt text is behaviour: edit it only deliberately, it changes model output.
 """
 
-from app.prompts.schema_context import EXECUTOR_BASE_RULES, NEPAL_CALENDAR_RULES, SUPPORTED_METRICS
+from app.prompts.schema_context import (
+    EXECUTOR_BASE_RULES,
+    NEPAL_CALENDAR_RULES,
+    STOCK_VS_FLOW_RULES,
+    SUPPORTED_METRICS,
+)
 from app.services.copomis_data_service import get_data_range_note, get_dynamic_anchor_date
 
 
@@ -42,8 +47,9 @@ HOW TO USE YOUR TOOLS (the database computes every number; you only explain it):
 
 {SUPPORTED_METRICS}
 
-{NEPAL_CALENDAR_RULES}
+{STOCK_VS_FLOW_RULES}
 
+{NEPAL_CALENDAR_RULES}
 
 {EXECUTOR_BASE_RULES}
 """

@@ -27,7 +27,13 @@ BEGIN TRY
         YEAR(c.NEP_DATE),
         MONTH(c.NEP_DATE),
         DAY(c.NEP_DATE),
-        c.NEP_MONTH,
+        -- From the month number: the source's NEP_MONTH does not match NEP_DATE (see 6_...).
+        CASE MONTH(c.NEP_DATE)
+            WHEN 1 THEN 'BAISAKH'  WHEN 2 THEN 'JESTHA'   WHEN 3 THEN 'ASHADH'
+            WHEN 4 THEN 'SHRAWAN'  WHEN 5 THEN 'BHADRA'   WHEN 6 THEN 'ASHWIN'
+            WHEN 7 THEN 'KARTIK'   WHEN 8 THEN 'MANGSIR'  WHEN 9 THEN 'POUSH'
+            WHEN 10 THEN 'MAGH'    WHEN 11 THEN 'FALGUN'  WHEN 12 THEN 'CHAITRA'
+        END,
         CASE
             WHEN MONTH(c.NEP_DATE) >= 4
             THEN CAST(YEAR(c.NEP_DATE) AS VARCHAR) + '/' + RIGHT(CAST(YEAR(c.NEP_DATE)+1 AS VARCHAR),2)
