@@ -109,5 +109,27 @@ class YearOnYearProcedureTests(unittest.TestCase):
         self.assertNotIn("@date_id - 10000", self.sql)
 
 
+class CagrBeginningDateTests(unittest.TestCase):
+    """A CAGR carries the day its beginning value comes from, so answers can name both dates."""
+
+    def read(self, relative: str) -> str:
+        return (Path(__file__).resolve().parents[1] / relative).read_text(encoding="utf-8")
+
+    def test_the_procedure_stores_the_beginning_day(self) -> None:
+        sql = self.read("database/stored_procedure/sp_RefreshCAGR.sql")
+
+        self.assertIn("hist.date_id AS beginning_date_id", sql)
+
+    def test_the_view_shows_it_as_a_date(self) -> None:
+        sql = self.read("database/views/vw_CAGR.sql")
+
+        self.assertIn("bd.date_ad AS beginning_date_ad", sql)
+        self.assertIn("LEFT JOIN DIM_DATE bd ON c.beginning_date_id = bd.date_id", sql)
+
+    def test_the_tool_and_the_prompt_name_it(self) -> None:
+        self.assertIn("beginning_date_ad", copomis_tools.get_cagr.description)
+        self.assertIn("from beginning_date_ad to date_ad", get_comparison_prompt())
+
+
 if __name__ == "__main__":
     unittest.main()

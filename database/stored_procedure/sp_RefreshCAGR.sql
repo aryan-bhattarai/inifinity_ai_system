@@ -9,12 +9,13 @@ BEGIN
     DECLARE @Periods TABLE (period_years TINYINT);
     INSERT INTO @Periods VALUES (1), (3), (5);
 
-    INSERT INTO AGG_CAGR (as_of_date_id, metric_group_id, branch_id, period_years, beginning_value, ending_value, cagr_pct)
-    SELECT 
+    INSERT INTO AGG_CAGR (as_of_date_id, metric_group_id, branch_id, period_years, beginning_date_id, beginning_value, ending_value, cagr_pct)
+    SELECT
         m.date_id,
         m.metric_group_id,
         m.branch_id,
         p.period_years,
+        hist.date_id AS beginning_date_id,
         hist.metric_value AS beginning_value,
         m.metric_value AS ending_value,
         -- CAGR Formula: ((Ending / Beginning) ^ (1/Years)) - 1
@@ -27,7 +28,7 @@ BEGIN
     CROSS JOIN @Periods p
     OUTER APPLY (
         -- Fetch the value from exactly 'X' years ago
-        SELECT TOP 1 metric_value 
+        SELECT TOP 1 h.date_id, h.metric_value
         FROM AGG_DAILY_METRICS h
         WHERE h.metric_group_id = m.metric_group_id
           AND h.branch_id = m.branch_id

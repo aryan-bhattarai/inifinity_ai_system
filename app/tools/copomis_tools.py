@@ -443,7 +443,8 @@ def get_cagr(
 ) -> str:
     """
     Fetch compound annual growth rates (CAGR) for composite metrics.
-    Returns: period_years (1/3/5/10), beginning_value, ending_value, cagr_pct.
+    Returns: period_years (1/3/5/10), beginning_date_ad with beginning_value, date_ad (the
+    ending day) with ending_value, and cagr_pct.
     """
     if _is_flow_metric(metric_name):
         return FLOW_CAGR_REPLY.format(metric=metric_name)

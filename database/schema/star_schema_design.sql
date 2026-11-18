@@ -230,6 +230,7 @@ CREATE TABLE AGG_CAGR (
 	branch_id			INT NOT NULL,
 	period_years		TINYINT NOT NULL, -- 1, 3, 5, 10
 
+	beginning_date_id	INT NULL, -- the day beginning_value was taken from
 	beginning_value		DECIMAL(18,4) NULL,
 	ending_value		DECIMAL(18,4) NULL,
 	cagr_pct			DECIMAL(18,4) NULL,
