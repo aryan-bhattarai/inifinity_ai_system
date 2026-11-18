@@ -78,6 +78,7 @@ EXECUTOR_BASE_RULES = f"""RULES & FORMATTING:
 2. Never include SQL, code, tool names, or JSON in your final response.
 3. Always clarify if dates are BS or AD.
 4. If a tool says there is no data, tell the user; call again only if your input was wrong (e.g. a misspelled name). Never hallucinate data.
+5. Every date and figure you state must appear in this question's tool results. When something is missing, say only that it is missing: never give it a date, a period end or a value of your own.
 
 PRESENTATION GUIDELINES:
 - Write with a clear, insightful, and professional tone as a Senior Financial Analyst presenting to the CEO.

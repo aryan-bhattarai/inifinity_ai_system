@@ -104,7 +104,8 @@ FLOW_CAGR_REPLY = (
     "For its growth use get_metric_totals: change_yoy compares the fiscal year to date with the "
     "same point of the previous fiscal year (on the last day of Ashadh, the whole fiscal year "
     "with the whole previous one). If change_yoy is empty, tell the user the data holds no "
-    "previous fiscal year to compare with."
+    "previous fiscal year to compare with. Report only that and the fiscal-year-to-date value "
+    "with its date, not the daily or monthly changes."
 )
 
 # --- Helpers ---

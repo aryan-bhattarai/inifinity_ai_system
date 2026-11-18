@@ -22,22 +22,23 @@ BEGIN
 	WHERE f.date_id = @date_id
 	GROUP BY f.branch_id, mg.metric_group_id;
 
-	-- Backfill comparisons
+	-- Backfill comparisons. Each % is of the size of the earlier value (ABS), so its sign is
+	-- the direction: a loss growing from -1M to -40M is -3900%, not +3900%.
 	UPDATE m SET
 		val_prev_day	= p1.metric_value,
 		chg_day_abs		= m.metric_value - p1.metric_value,
 		chg_day_pct		= CASE WHEN p1.metric_value <> 0
-							THEN (m.metric_value - p1.metric_value) / p1.metric_value * 100
+							THEN (m.metric_value - p1.metric_value) / ABS(p1.metric_value) * 100
 							END,
 		val_prev_month_end	= pm.metric_value,
 		chg_month_abs		= m.metric_value - pm.metric_value,
 		chg_month_pct		= CASE WHEN pm.metric_value <> 0
-								THEN (m.metric_value - pm.metric_value) / pm.metric_value * 100
+								THEN (m.metric_value - pm.metric_value) / ABS(pm.metric_value) * 100
 								END,
 		val_prev_year		= py.metric_value, 
 		chg_yoy_abs			= m.metric_value - py.metric_value,
 		chg_yoy_pct			= CASE WHEN py.metric_value <> 0
-								THEN (m.metric_value - py.metric_value) / py.metric_value * 100
+								THEN (m.metric_value - py.metric_value) / ABS(py.metric_value) * 100
 								END
 	FROM AGG_DAILY_METRICS m
 	

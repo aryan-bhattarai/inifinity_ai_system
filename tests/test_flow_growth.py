@@ -109,6 +109,36 @@ class YearOnYearProcedureTests(unittest.TestCase):
         self.assertNotIn("@date_id - 10000", self.sql)
 
 
+class ChangeSignTests(unittest.TestCase):
+    """A % change has the sign of the direction, also when the earlier value is negative."""
+
+    def test_a_growing_loss_is_a_negative_change(self) -> None:
+        summary_tools = importlib.import_module("app.tools.summary_tools")
+        row = {"metric_name": "Net Profit", "value": -40_000_000, "chg_yoy_abs": -39_000_000}
+
+        self.assertEqual(-3900.0, summary_tools._metric_row(row)["change_yoy_pct"])
+
+    def test_a_shrinking_loss_and_a_normal_rise_are_positive(self) -> None:
+        summary_tools = importlib.import_module("app.tools.summary_tools")
+
+        self.assertEqual(50.0, summary_tools._change_pct(1_000_000, -2_000_000))
+        self.assertEqual(10.0, summary_tools._change_pct(10, 100))
+        self.assertIsNone(summary_tools._change_pct(5, 0))
+
+    def test_the_procedure_divides_by_the_size_of_the_earlier_value(self) -> None:
+        sql = METRICS_PROCEDURE.read_text(encoding="utf-8")
+
+        for earlier in ("p1", "pm", "py"):
+            with self.subTest(earlier):
+                self.assertIn(f"/ ABS({earlier}.metric_value) * 100", sql)
+
+
+class NoInventedDatesTests(unittest.TestCase):
+    def test_every_executor_is_told_to_state_only_dates_from_the_data(self) -> None:
+        self.assertIn("never give it a date", get_comparison_prompt())
+        self.assertIn("Leave out the daily and monthly changes", get_comparison_prompt())
+
+
 class CagrBeginningDateTests(unittest.TestCase):
     """A CAGR carries the day its beginning value comes from, so answers can name both dates."""
 

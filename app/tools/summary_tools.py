@@ -62,6 +62,15 @@ def _pct(part: Any, whole: Any) -> float | None:
     return round(float(part) / float(whole) * 100, PERCENT_PLACES)
 
 
+def _change_pct(change: Any, previous: Any) -> float | None:
+    """A change as a % of the size of the earlier value, so the sign is the direction.
+
+    Dividing by a negative earlier value would flip it: a loss growing from -1M to -40M would
+    read +3900%. Against its size it reads -3900% (worse).
+    """
+    return _pct(change, None if previous is None else abs(previous))
+
+
 def _compact(row: dict[str, Any]) -> dict[str, Any]:
     """Drops empty values so the model does not read nulls."""
     return {key: value for key, value in row.items() if value is not None}
@@ -94,7 +103,7 @@ def _metric_row(row: dict[str, Any]) -> dict[str, Any]:
         change = row.get(f"chg_{period}_abs")
         out[f"change_{period}"] = _num(change)
         previous = None if change is None or value is None else value - change
-        out[f"change_{period}_pct"] = _pct(change, previous)
+        out[f"change_{period}_pct"] = _change_pct(change, previous)
     return _compact(out)
 
 
@@ -111,7 +120,7 @@ def _with_changes(points: list[dict[str, Any]]) -> list[dict[str, Any]]:
                     "period_end": point["period_end"],
                     "value": _num(value),
                     "change": _num(change),
-                    "change_pct": _pct(change, previous),
+                    "change_pct": _change_pct(change, previous),
                 }
             )
         )
@@ -129,7 +138,7 @@ def _series_summary(points: list[dict[str, Any]]) -> dict[str, Any]:
             "first": _num(first),
             "last": _num(last),
             "total_change": _num(change),
-            "total_change_pct": _pct(change, first),
+            "total_change_pct": _change_pct(change, first),
             "highest": _num(max(values)) if values else None,
             "lowest": _num(min(values)) if values else None,
         }
@@ -359,7 +368,7 @@ def get_largest_changes(
                 "date_ad": row["date_ad"],
                 "value": _num(row["value"]),
                 "change": _num(row["change"]),
-                "change_pct": _pct(row["change"], row["value"] - row["change"]),
+                "change_pct": _change_pct(row["change"], row["value"] - row["change"]),
             }
             for row in rows
         ]
