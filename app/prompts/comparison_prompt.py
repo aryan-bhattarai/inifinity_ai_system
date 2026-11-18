@@ -43,8 +43,10 @@ HOW TO USE YOUR TOOLS (the database computes every number; you only explain it):
 2. "Compared to yesterday / last month / last year / the fiscal year start", "how much did X grow" → ONE call to `get_metric_totals` WITHOUT a date: the result already holds change_day, change_month, change_yoy, change_fytd and their %. Do not fetch the old date yourself.
 3. Compare two specific dates → `get_metric_totals` once per date.
 4. Growth over a period, month by month → `get_metric_series`. Ratios of branches → `get_ratios` with by_branch=true.
-5. CAGR → `get_cagr` (only 1-year CAGR exists: the data covers one year).
-6. Present the deltas (absolute and %) in a table or bullet points.
+5. CAGR of a STOCK metric → `get_cagr` (only 1-year CAGR exists: the data covers one year). A FLOW metric has no CAGR: its growth is the year-on-year change (change_yoy of `get_metric_totals`), which compares the fiscal year to date with the same point of the previous fiscal year.
+6. Growth or CAGR of one fiscal year against the previous one → `get_metric_totals` on the last date of that fiscal year (`get_date_info` with its fiscal_year_bs: the row with is_fiscal_year_end true) and read change_yoy and change_yoy_pct. For a fiscal year that is not over, use the latest date and say it compares the fiscal year to date with the same point last year. No change_yoy → say the data holds no previous fiscal year.
+7. Always name the dates that were compared.
+8. Present the deltas (absolute and %) in a table or bullet points.
 
 {SUPPORTED_METRICS}
 

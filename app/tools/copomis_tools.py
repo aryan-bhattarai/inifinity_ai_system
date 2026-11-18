@@ -35,6 +35,7 @@ from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 from app.metric_definitions import get_metric_catalog
+from app.metric_definitions.models import FLOW_KIND
 from app.services.copomis_data_service import CopomisDataService
 from app.services.user_service import UserContext
 from app.tenancy.data_source import UnknownDataSourceError, get_data_source_resolver
@@ -95,7 +96,24 @@ TREND_COLUMNS = [
     "is_12m_low",
 ]
 
+# A flow metric is a running total since Shrawan 1, so a growth rate between two of its dates is
+# meaningless; its growth is the year-on-year change of the fiscal year to date.
+FLOW_CAGR_REPLY = (
+    "NOT_APPLICABLE: {metric} is a running total of the fiscal year (it restarts at zero on "
+    "Shrawan 1), so a compound growth rate between two dates means nothing and none is given. "
+    "For its growth use get_metric_totals: change_yoy compares the fiscal year to date with the "
+    "same point of the previous fiscal year (on the last day of Ashadh, the whole fiscal year "
+    "with the whole previous one). If change_yoy is empty, tell the user the data holds no "
+    "previous fiscal year to compare with."
+)
+
 # --- Helpers ---
+
+
+def _is_flow_metric(metric_name: str) -> bool:
+    """Whether ``config/metrics.yaml`` defines the metric as a flow (cumulative within the FY)."""
+    metric = _METRIC_CATALOG.find(metric_name)
+    return metric is not None and metric.kind == FLOW_KIND
 
 
 def _get_user_context(config: RunnableConfig | None) -> UserContext:
@@ -427,6 +445,8 @@ def get_cagr(
     Fetch compound annual growth rates (CAGR) for composite metrics.
     Returns: period_years (1/3/5/10), beginning_value, ending_value, cagr_pct.
     """
+    if _is_flow_metric(metric_name):
+        return FLOW_CAGR_REPLY.format(metric=metric_name)
     try:
         service, validated_branches = _scoped_service(branch_code, config)
         rows = service.get_cagr(

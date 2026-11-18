@@ -74,3 +74,8 @@ class MetricCatalog:
     def of_kind(self, kind: str) -> tuple[MetricDefinition, ...]:
         """The metrics of one kind (``stock`` or ``flow``), in file order."""
         return tuple(metric for metric in self.metrics if metric.kind == kind)
+
+    def find(self, name: str) -> MetricDefinition | None:
+        """The metric of that name, ignoring case and outer spaces, or None."""
+        wanted = name.strip().casefold()
+        return next((metric for metric in self.metrics if metric.name.casefold() == wanted), None)

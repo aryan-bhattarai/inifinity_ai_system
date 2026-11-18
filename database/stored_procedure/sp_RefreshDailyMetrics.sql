@@ -3,6 +3,10 @@ CREATE OR ALTER PROCEDURE sp_RefreshDailyMetrics @target_date DATE
 AS 
 BEGIN
 	DECLARE @date_id INT = CONVERT(INT, FORMAT(@target_date, 'yyyyMMdd'));
+	-- Year-on-year matching (see "Same point of the previous fiscal year" below).
+	-- INT, not TINYINT: day_bs - @max_days_back goes below zero early in a month.
+	DECLARE @shortest_bs_month INT = 29; -- BS months have 29 to 32 days
+	DECLARE @max_days_back INT = 3;      -- largest data gap bridged for last year's day
     DELETE FROM AGG_DAILY_METRICS WHERE date_id = @date_id;
 
 	-- Calculate composite metrics
@@ -57,13 +61,31 @@ BEGIN
 		ORDER BY am2.date_id DESC
 	) pm
 
-	-- Same date prior year
+	-- Same point of the previous fiscal year, matched on the Nepali (BS) calendar: the same BS
+	-- month and day one BS year earlier (Poush 15, 2082 -> Poush 15, 2081). Matching AD dates
+	-- instead can land on the wrong side of Shrawan 1, where income and expenses restart at zero.
+	-- The rule suits both kinds of metric: a balance on the same day, or the fiscal year to date
+	-- up to the same day (on the last day of Ashadh: the whole fiscal year against the whole
+	-- previous one).
+	--   * A month end (day 29 or later, the shortest BS month) is matched to the previous year's
+	--     last day of that month, whether it had more or fewer days.
+	--   * Otherwise the latest earlier day of the same BS month is used, at most
+	--     @max_days_back days back (a gap in the data); further back there is no comparison.
 	OUTER APPLY (
-		SELECT TOP 1 metric_value FROM AGG_DAILY_METRICS
-		WHERE metric_group_id = m.metric_group_id
-		AND branch_id = m.branch_id
-		AND date_id BETWEEN @date_id - 10100 AND @date_id - 9900 -- ~1 year ago
-		ORDER BY ABS(date_id - (@date_id - 10000))
+		SELECT TOP 1 am.metric_value
+		FROM DIM_DATE cur
+		JOIN DIM_DATE prev
+			ON prev.year_bs = cur.year_bs - 1
+			AND prev.month_bs = cur.month_bs
+			AND prev.day_bs >= cur.day_bs - @max_days_back
+			AND (prev.day_bs <= cur.day_bs
+				OR (cur.is_month_end_bs = 1 AND cur.day_bs >= @shortest_bs_month))
+		JOIN AGG_DAILY_METRICS am
+			ON am.date_id = prev.date_id
+			AND am.metric_group_id = m.metric_group_id
+			AND am.branch_id = m.branch_id
+		WHERE cur.date_id = m.date_id
+		ORDER BY prev.day_bs DESC
 	) py
 	WHERE m.date_id = @date_id
 END;
