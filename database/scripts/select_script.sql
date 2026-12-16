@@ -1,3 +1,4 @@
+-- tables
 select * from AGG_DAILY_METRICS
 select * from AGG_ROLLING_STATS
 select * from AGG_CAGR
@@ -11,6 +12,12 @@ select * from MAP_METRIC_ACCOUNT
 select * from FACT_DAILY_BALANCE
 select * from COPOMIS_LLM
 
+-- views
+select * from vw_RatioSnapshot
+select * from vw_MetricSnapshot
+select * from vw_CAGR
+select * from vw_BalanceTrend
+select * from vw_Anomalies
 
 
 select head_name_clean, MAX(cs_sort_key) as cs
@@ -115,3 +122,9 @@ ORDER BY
     BR_CODE
 
 
+select MAX(ENG_DATE) from COPOMIS_LLM 
+select * from vw_CAGR where metric_name='Total Deposits' and branch_name='HATTI GAUDA SERVICE CENTER' order by date_ad;
+
+-- 2025-07-15
+
+select * from vw_CAGR where metric_name='Total Income' and date_ad='2025-07-15';

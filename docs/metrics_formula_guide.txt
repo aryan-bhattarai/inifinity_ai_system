@@ -1,0 +1,56 @@
+The system keeps the formulas in two places, and "applying" means copying one into the other.
+
+=======================================================================================================
+config/metrics.yaml -> you edit it. the AI reads its metrics names and descriptions -> the master copy.
+
+database tables DIM_METRIC_GROUP + MAP_METRIC_ACCOUNT -> SQL Server uses them to calculate the numbers. -> the working copy.
+
+Database table AGG_DAILY_METRICS -> the AI reads it answers from here -> Pre-calculated results, one row per metric per branch per day. 
+=======================================================================================================
+
+
+The AI never adds up account heads itself. It reads ready-made numbers from AGG_DAILY_METRICS. Those numbers were calculated earlier, using the heads listed in MAP_METRIC_ACCOUNT. so editing the yaml on its own changes nothing in the answers until you apply it. 
+
+
+======================================================================================================
+what do the commands do
+
+Example: you change Total Deposits from ["30.*"] (30.1–30.4) to ["30.1", "30.2", "30.3"].
+
+Step 1: python -m scripts.apply_metrics (dry run)
+- It only reads. It compares the YAML with the database and prints the differences:
+* Total Deposits
+    heads removed: 30.4
+Total Deposits: 474,759,726.56 -> 468,111,860.01 (change -6,647,866.55)
+- The database stays exactly as it was. Use this to check your edit.
+
+
+Step 2: python -m scripts.apply_metrics --apply
+MAP_METRIC_ACCOUNT rows for Total Deposits -> [before] 30.1, 30.2, 30.3, 30.4 -> [after] 30.1, 30.2, 30.3
+AGG_DAILY_METRICS (what the AI answers with) -> [before] 474.7M -> [after] still 474.7M, because the old results are still stored
+
+it also saves a backup of the old rws to data/metric_backups/.
+
+
+Step 3: --recompute (usually run together: --apply --recompute)
+
+ AGG_DAILY_METRICS Total Deposits, every date -> [before] old formula -> [after] recalculated: 468.1M on the latest date, and all past dates too
+ Ratios (CD ratio etc.) and CAGR -> [before] based on old deposits -> [after] recalculated
+
+This re-runs the existing stored procedures (sp_RefreshDailyMetrics, sp_RefreshDailyRatios, 
+sp_RefreshCAGR) for every date. From here on, the AI answers with the new number. It takes a
+while (360 dates). Add --from-date 2025-07-01 to recompute only from that date on.
+
+
+Step 4: commit the YAML and deploy to the GPU server
+- The running API on the server reads the YAML for the AI's metric list and descriptions.
+- You only need this if you changed a name or a description, or added a metric. If you only changed
+which heads are added up, steps 2 and 3 are enough, because the numbers live in the shared database.
+
+
+All four steps together:
+1. edit config/metrics.yaml
+2. python -m scripts.apply_metrics                       # check
+3. python -m scripts.apply_metrics --apply --recompute   # do it
+4. git commit + scripts/deploy_to_gpu_server.sh          # update the AI's descriptions
+Run steps 2 and 3 from your laptop. They need the admin database login (SQL_ADMIN_USER / SQL_ADMIN_PASSWORD), because the API's own login is read-only on those tables.

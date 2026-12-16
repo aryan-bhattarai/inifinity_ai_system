@@ -1,0 +1,24 @@
+GPU server (192.168.10.121)
+192.168.10.121:8090/docs        ==> backend docs (Swagger)
+192.168.10.121:8090/openapi.json ==> backend API schema
+192.168.10.121:8090/healthz     ==> backend liveness check
+192.168.10.121:8090/readyz      ==> backend readiness (Redis, both DBs, Guard)
+192.168.10.121:8090/api/...     ==> backend API (auth, chat, quick questions, conversations)
+192.168.10.121:8501             ==> streamlit app
+192.168.10.121:50050            ==> guard load balancer
+192.168.10.121:50051, 50052, 50053 ==> guard server replicas
+192.168.10.121:6379             ==> redis
+
+Database server (192.168.50.62)
+192.168.50.62:1433              ==> SQL Server
+    INFINITY_120_001            ==> data database, also holds the control schema (clients, users, branch rights)
+
+Outside services
+openrouter.ai                   ==> LLMs (primary gpt-4o-mini, backup google/gemini-2.5-flash)
+LangSmith                       ==> tracing, project test011
+
+
+
+
+
+
